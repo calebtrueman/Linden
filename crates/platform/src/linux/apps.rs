@@ -222,7 +222,8 @@ pub fn launch(id: &str, _admin: bool) -> bool {
     if id.starts_with('/') && which(id).is_some() && !Path::new(id).is_dir() {
         return spawn(&crate::util::file_stem(id), &[id.into()], None, token);
     }
-    open(id)
+    // Anything else, such as the name of a program that is not there, would be taken for an address on the web.
+    id.starts_with('/') && open(id)
 }
 
 /// What is pinned to the task manager of Plasma, in its order.

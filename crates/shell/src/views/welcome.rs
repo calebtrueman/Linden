@@ -66,7 +66,8 @@ pub fn draw(ui: &mut Ui, step: u8) {
                 }),
                 (tr("Start with Windows"), tr("Be there right after signing in"), st.autostart, Act::Autostart(!st.autostart)),
             ];
-            for (t, s, on, act) in rows {
+            // As the shell there is no other bar, and it starts with every session of its own.
+            for (t, s, on, act) in rows.into_iter().enumerate().filter(|(i, _)| !st.shell || *i == 1).map(|r| r.1) {
                 let r = a.cut_top(60.0).inset(0.0, 4.0);
                 ui.card(r);
                 let pad = 16.0;

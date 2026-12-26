@@ -192,6 +192,15 @@ impl Bitmap {
     }
 }
 
+/// A picture as large as it has to be to cover `to`, without what sticks out.
+pub fn cover(bgra: &[u8], (w, h): (u32, u32), to: (u32, u32)) -> Vec<u32> {
+    let k = (to.0 as f32 / w as f32).max(to.1 as f32 / h as f32);
+    let (cw, ch) = (((w as f32 * k).round() as u32).max(to.0), ((h as f32 * k).round() as u32).max(to.1));
+    let all = if (cw, ch) == (w, h) { bgra.as_chunks().0.iter().map(|c| u32::from_le_bytes(*c)).collect() } else { resize(bgra, w, h, cw, ch) };
+    let (x, y) = (((cw - to.0) / 2) as usize, ((ch - to.1) / 2) as usize);
+    all.chunks(cw as usize).skip(y).take(to.1 as usize).flat_map(|r| &r[x..x + to.0 as usize]).copied().collect()
+}
+
 /// How much of which pixels goes into each of `to` pixels.
 fn weights(from: u32, to: u32) -> Vec<(usize, Vec<f32>)> {
     let k = from as f32 / to as f32;
@@ -679,5 +688,14 @@ mod tests {
         for (w, h) in [(3, 3), (7, 7), (20, 11)] {
             assert!(b.at_size(w, h).iter().all(|p| *p == 0xff1e140a), "{w}x{h}");
         }
+    }
+    #[test]
+    fn a_picture_covers_all_of_the_screen() {
+        // Two halves side by side: the middle of them is what is seen.
+        let p: Vec<u8> = (0..32).flat_map(|i| [if i % 8 < 4 { 0 } else { 255 }, 0, 0, 255]).collect();
+        assert_eq!(cover(&p, (8, 4), (8, 4)).len(), 32);
+        let v = cover(&p, (8, 4), (4, 4));
+        assert_eq!((v.len(), v[0], v[3]), (16, 0xff00_0000, 0xff00_00ff));
+        assert_eq!(cover(&p, (8, 4), (3, 9)).len(), 27);
     }
 }

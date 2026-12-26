@@ -666,6 +666,13 @@ fn pill(f: &mut Flow, st: &State) {
                 ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
             });
             f.gap(8.0);
+            for (key, label) in n.actions.iter().take(2) {
+                let w = (f.sh.measure(label, 13.0, 600, None).0 + 26.0).clamp(56.0, 140.0).ceil();
+                f.add(w, |ui, r| {
+                    ui.button(r.center(w, 30.0), None, label, Kind::Normal, Act::NoteChoose(n.id, key.clone()));
+                });
+                f.gap(6.0);
+            }
             f.add(30.0, |ui, r| {
                 ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
             });

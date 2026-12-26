@@ -45,6 +45,10 @@ impl Gfx {
     }
 }
 
+/// Paint on pixels that are there already.
+pub fn onto(shared: &Shared, px: &mut [u32], size: (u32, u32), scale: f32, draw: impl FnOnce(&mut Painter)) {
+    paint(shared, px, size, scale, (size.0 as f32 / scale, size.1 as f32 / scale), draw);
+}
 fn paint(shared: &Shared, px: &mut [u32], size: (u32, u32), scale: f32, dips: (f32, f32), draw: impl FnOnce(&mut Painter)) {
     let canvas = Canvas::new(px, size);
     draw(&mut Painter::new(&canvas, shared, (0.0, 0.0), scale, dips));

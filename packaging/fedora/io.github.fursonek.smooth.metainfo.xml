@@ -8,6 +8,7 @@
   <description>
     <p>Smooth takes the place of the panel, the application launcher, Alt+Tab and the quick settings of KDE Plasma. It is a floating bar of glass islands, with one pill in the middle that grows into whatever you need: music, search, notes, a timer.</p>
     <p>The panel comes back as soon as Smooth ends, whatever the reason.</p>
+    <p>Choose Smooth instead of Plasma on the login screen, and it is the whole shell: with the wallpaper, the icons on the desktop and the notifications.</p>
   </description>
   <launchable type="desktop-id">io.github.fursonek.smooth.desktop</launchable>
   <url type="homepage">https://github.com/fursonek/smooth</url>

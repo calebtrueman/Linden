@@ -44,6 +44,8 @@ pub mod g {
     pub const FILE: char = '\u{E8A5}';
     pub const GLOBE: char = '\u{E774}';
     pub const CALC: char = '\u{E8EF}';
+    #[cfg_attr(windows, allow(dead_code))]
+    pub const CUT: char = '\u{E8C6}';
     pub const COPY: char = '\u{E8C8}';
     pub const PASTE: char = '\u{E77F}';
     pub const CAMERA: char = '\u{E722}';

@@ -130,6 +130,34 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             rows
         }
         #[cfg(not(windows))]
+        Menu::Desk(on) => {
+            use crate::desktop::Do;
+            let d = |glyph, label, what| i(glyph, label, Act::Desk(what));
+            if on.chosen > 0 {
+                let mut v = vec![d(g::WINDOW, tr("Open"), Do::Open), None, d(g::CUT, tr("Cut"), Do::Cut), d(g::COPY, tr("Copy"), Do::Copy)];
+                if on.chosen == 1 {
+                    v.push(d(g::EDIT, tr("Rename"), Do::Rename));
+                }
+                v.extend([bad(g::DELETE, tr("Move to trash"), Act::Desk(Do::Trash)), None, d(g::INFO, tr("Properties"), Do::Properties)]);
+                return v;
+            }
+            let mut v = vec![d(g::ADD, tr("New folder"), Do::Folder)];
+            if on.paste {
+                v.push(d(g::PASTE, tr("Paste"), Do::Paste));
+            }
+            v.extend([
+                d(g::CHECK, tr("Select all"), Do::All),
+                d(g::APPS, tr("Sort by name"), Do::Sort),
+                None,
+                d(g::CODE, tr("Open terminal"), Do::Terminal),
+                i(g::PICTURE, tr("Wallpaper"), Act::Url("ms-settings:background".into())),
+                i(g::SCREEN, tr("Display"), Act::Url("ms-settings:display".into())),
+                None,
+                i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+            ]);
+            v
+        }
+        #[cfg(not(windows))]
         Menu::Program(key, path) => {
             // Down to the menu within the menu.
             let all = path.iter().try_fold(&st.tray_menu.1, |v, id| v.iter().find(|i| i.id == *id).map(|i| &i.items));

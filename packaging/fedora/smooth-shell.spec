@@ -2,13 +2,15 @@
 Name:           smooth-shell
 Version:        %{smooth_version}
 Release:        1%{?dist}
-Summary:        A floating bar, launcher and quick settings for KDE Plasma
+Summary:        A shell for KDE Plasma: bar, launcher, quick settings and desktop
 License:        GPL-3.0-only
 URL:            https://github.com/fursonek/smooth
 
 Requires:       kwin >= 6
 Requires:       plasma-workspace >= 6
 Requires:       hicolor-icon-theme
+# Copies and moves the files on the desktop.
+Requires:       kde-cli-tools
 # For the screenshot button, the task manager, questions and file search.
 Recommends:     spectacle
 Recommends:     plasma-systemmonitor
@@ -27,11 +29,17 @@ quick settings of KDE Plasma. It is a floating bar of glass islands, with one
 pill in the middle that grows into whatever you need. The panel comes back as
 soon as Smooth ends, whatever the reason.
 
+Choose "Smooth" instead of "Plasma" on the login screen, and it is the whole
+shell: with the wallpaper, the icons on the desktop and the notifications.
+
 %install
 install -Dm755 %{smooth_binary} %{buildroot}/usr/bin/smooth
 install -Dm644 %{smooth_source}/crates/shell/res/linux/io.github.fursonek.smooth.desktop -t %{buildroot}/usr/share/applications
 install -Dm644 %{smooth_source}/crates/shell/res/linux/smooth.svg %{buildroot}/usr/share/icons/hicolor/scalable/apps/io.github.fursonek.smooth.svg
 install -Dm644 %{smooth_source}/packaging/fedora/smooth-tidy.desktop -t %{buildroot}/etc/xdg/autostart
+install -Dm755 %{smooth_source}/packaging/fedora/smooth-session -t %{buildroot}/usr/libexec
+install -Dm644 %{smooth_source}/packaging/fedora/smooth-fallback.service -t %{buildroot}/usr/lib/systemd/user
+install -Dm644 %{smooth_source}/packaging/fedora/smooth.desktop -t %{buildroot}/usr/share/wayland-sessions
 install -Dm644 %{smooth_source}/LICENSE -t %{buildroot}/usr/share/licenses/smooth-shell
 install -Dm644 %{smooth_source}/README.md -t %{buildroot}/usr/share/doc/smooth-shell
 install -d %{buildroot}/usr/share/metainfo
@@ -40,7 +48,8 @@ sed 's/@VERSION@/%{version}/; s/@DATE@/%{smooth_date}/' %{smooth_source}/packagi
 %preun
 # When it is removed for good, everybody gets their panel and shortcuts back first.
 if [ "$1" = 0 ]; then
-    pkill -TERM -x smooth 2>/dev/null && sleep 2
+    # Unlike the end of a session, this lets the shell of Plasma take over.
+    pkill -INT -x smooth 2>/dev/null && sleep 2
 fi
 exit 0
 
@@ -52,3 +61,6 @@ exit 0
 /usr/share/icons/hicolor/scalable/apps/io.github.fursonek.smooth.svg
 /usr/share/metainfo/io.github.fursonek.smooth.metainfo.xml
 /etc/xdg/autostart/smooth-tidy.desktop
+/usr/libexec/smooth-session
+/usr/lib/systemd/user/smooth-fallback.service
+/usr/share/wayland-sessions/smooth.desktop

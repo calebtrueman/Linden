@@ -3,8 +3,10 @@ use crate::bus::{text, Dict, Peer};
 use crate::desk;
 use crate::image::{load, Pixels};
 use crate::util::{data_dirs, home, uri_path};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use zbus::zvariant::Value;
 
 /// The picture shown at a point of the desktop, or a plain colour if there is none.
@@ -24,7 +26,7 @@ fn number(x: i32, y: i32) -> u32 {
     all.iter().position(|m| m.id == at).unwrap_or(0) as u32
 }
 pub fn current(x: i32, y: i32) -> Picture {
-    let d: Dict = plasma().and_then(|p| p.get("wallpaper", &(number(x, y),))).unwrap_or_default();
+    let d: Dict = if crate::host::shell() { described(number(x, y)) } else { plasma().and_then(|p| p.get("wallpaper", &(number(x, y),))).unwrap_or_default() };
     let plugin = text(&d, "wallpaperPlugin");
     if plugin == "org.kde.color" {
         // Written as `(u)` with 0xaarrggbb.
@@ -41,6 +43,74 @@ pub fn current(x: i32, y: i32) -> Picture {
         None => Picture::Colour(20, 22, 30),
     }
 }
+
+// When there is no Plasma to remember it.
+
+/// What a screen shows: the kind of wallpaper as Plasma calls it, and the picture or the colour.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Kept {
+    plugin: String,
+    image: String,
+    colour: u32,
+}
+fn file() -> PathBuf {
+    crate::util::data_dir().join("wallpaper.json")
+}
+fn kept() -> BTreeMap<u32, Kept> {
+    // The first time, what Plasma showed.
+    let old = || of_plasma(&std::fs::read_to_string(crate::util::config_home().join("plasma-org.kde.plasma.desktop-appletsrc")).unwrap_or_default());
+    std::fs::read_to_string(file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(old)
+}
+/// The wallpapers in the file where Plasma keeps its panels and desktops.
+fn of_plasma(text: &str) -> BTreeMap<u32, Kept> {
+    let mut all: HashMap<&str, (Option<u32>, bool, Kept)> = HashMap::new();
+    let mut group: Vec<&str> = vec![];
+    for l in text.lines().map(str::trim) {
+        if let Some(g) = l.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            group = g.split("][").collect();
+        } else if let (Some((k, v)), ["Containments", n, rest @ ..]) = (l.split_once('='), &group[..]) {
+            let c = all.entry(n).or_default();
+            match (rest, k) {
+                ([], "lastScreen") => c.0 = v.parse().ok(),
+                // Panels are the others that have a place on a screen.
+                ([], "formfactor") => c.1 = v == "0",
+                ([], "wallpaperplugin") => c.2.plugin = v.into(),
+                (["Wallpaper", _, "General"], "Image") => c.2.image = v.into(),
+                (["Wallpaper", _, "General"], "Color") => c.2.colour = v.split(',').take(3).filter_map(|n| n.trim().parse::<u32>().ok()).fold(0, |a, n| a << 8 | n & 255),
+                _ => {}
+            }
+        }
+    }
+    all.into_values().filter(|c| c.1).filter_map(|c| Some((c.0?, c.2))).collect()
+}
+/// What Plasma would say about a screen.
+pub(crate) fn described(screen: u32) -> Dict {
+    let all = kept();
+    // A new screen looks like the first.
+    let k = all.get(&screen).or_else(|| all.values().next()).cloned().unwrap_or_default();
+    crate::host::dict(vec![("wallpaperPlugin", Value::from(k.plugin)), ("Image", Value::from(k.image)), ("Color", Value::from(k.colour))])
+}
+/// Somebody has chosen another one, for instance in the settings of Plasma.
+pub(crate) fn chosen(plugin: &str, d: &Dict, screen: u32) {
+    static ONE: Mutex<()> = Mutex::new(());
+    let one = ONE.lock().unwrap();
+    let mut all = kept();
+    let k = all.entry(screen).or_default();
+    k.plugin = plugin.into();
+    if d.contains_key("Image") {
+        k.image = text(d, "Image");
+    }
+    if let Some(c) = d.get("Color").and_then(|v| colour(v)) {
+        k.colour = c;
+    }
+    if let Ok(b) = serde_json::to_vec_pretty(&all) {
+        let _ = std::fs::create_dir_all(crate::util::data_dir());
+        let _ = smooth_core::store::write_atomic(&file(), &b);
+    }
+    drop(one);
+    crate::host::wallpaper_changed(screen);
+}
+
 fn colour(v: &Value) -> Option<u32> {
     match v {
         Value::Structure(s) => s.fields().first().and_then(colour),
@@ -76,11 +146,72 @@ fn shown(p: &Path) -> bool {
     p.extension().is_some_and(|e| ["jpg", "jpeg", "png", "bmp", "webp", "jxl"].contains(&e.to_string_lossy().to_lowercase().as_str()))
 }
 
+type When = Option<std::time::SystemTime>;
+fn when(f: &str) -> When {
+    std::fs::metadata(f).and_then(|m| m.modified()).ok()
+}
+/// The picture as it is in the file; nothing for a plain colour. Reading a big one takes seconds, and more than
+/// one asks for it at the same time.
+pub fn whole(p: &Picture) -> Option<Arc<Pixels>> {
+    static LAST: Mutex<Option<(String, When, Arc<Pixels>)>> = Mutex::new(None);
+    let Picture::File(f) = p else { return None };
+    let mut last = LAST.lock().unwrap();
+    if let Some(l) = last.as_ref().filter(|l| l.0 == *f && l.1 == when(f)) {
+        return Some(l.2.clone());
+    }
+    let i = Arc::new(load(f, 0).ok()?);
+    *last = Some((f.clone(), when(f), i.clone()));
+    drop(last);
+    crate::util::thread("wallpaper", || {
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        LAST.lock().unwrap().take();
+        crate::util::give_back();
+    });
+    Some(i)
+}
+fn cache(p: &Picture, w: u32, h: u32) -> Option<PathBuf> {
+    let Picture::File(f) = p else { return None };
+    let key = crate::util::sha256(format!("{f}\n{:?}\n{w}x{h}", when(f)).as_bytes());
+    let dir = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| crate::util::home().join(".cache"));
+    Some(dir.join("smooth").join(format!("wallpaper-{}.png", &key[..24])))
+}
+/// What was kept of this picture at this size.
+pub fn kept_at(p: &Picture, w: u32, h: u32) -> Option<Pixels> {
+    load(&cache(p, w, h)?.to_string_lossy(), 0).ok().filter(|i| (i.w, i.h) == (w, h))
+}
+/// Keep it, so that the next session begins with it at once.
+pub fn keep_at(p: &Picture, i: &Pixels) {
+    let Some((f, b)) = cache(p, i.w, i.h).zip(crate::image::png(i).ok()) else { return };
+    let Some(dir) = f.parent() else { return };
+    let _ = std::fs::create_dir_all(dir);
+    let _ = smooth_core::store::write_atomic(&f, &b);
+    // Those of earlier pictures are of no use any more.
+    let mut all: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("wallpaper-"))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    all.sort();
+    let many = all.len().saturating_sub(24);
+    all.iter().take(many).for_each(|(_, p)| drop(std::fs::remove_file(p)));
+}
 /// The desktop at `w`×`h`, cropped the way it fills the screen.
 pub fn pixels(p: &Picture, w: u32, h: u32) -> Pixels {
+    if let Some(i) = kept_at(p, w, h) {
+        return i;
+    }
+    let i = read(p, w, h);
+    keep_at(p, &i);
+    i
+}
+fn read(p: &Picture, w: u32, h: u32) -> Pixels {
     let plain = |r: u8, g: u8, b: u8| Pixels { w, h, bgra: [b, g, r, 255].repeat((w * h) as usize) };
     match p {
         Picture::Colour(r, g, b) => plain(*r, *g, *b),
+        // The desktop needs all of it at the same moment.
+        Picture::File(_) if crate::host::shell() => whole(p).map_or_else(|| plain(20, 22, 30), |i| crop(&i.shrink(i.w.min(w * 4), i.h.min(w * 4 * i.h / i.w.max(1))), w, h)),
         Picture::File(f) => {
             // Reading a big one takes a moment, and every screen asks for the same.
             static LAST: Mutex<Option<(String, std::time::SystemTime, Pixels)>> = Mutex::new(None);
@@ -111,10 +242,15 @@ fn crop(i: &Pixels, w: u32, h: u32) -> Pixels {
 }
 
 pub fn set(path: &str) -> bool {
+    if crate::host::shell() {
+        let d = crate::host::dict(vec![("Image", Value::from(crate::util::file_uri(path)))]);
+        (0..desk::monitors().len().max(1) as u32).for_each(|n| chosen("org.kde.image", &d, n));
+        return true;
+    }
     let Some(p) = plasma() else { return false };
     let uri = crate::util::file_uri(path);
     (0..desk::monitors().len().max(1) as u32).all(|n| {
-        let d = std::collections::HashMap::from([("Image", Value::from(uri.as_str()))]);
+        let d = HashMap::from([("Image", Value::from(uri.as_str()))]);
         p.ask("setWallpaper", &("org.kde.image", d, n)).is_ok()
     })
 }
@@ -155,4 +291,18 @@ pub fn watch(f: impl Fn() + Send + 'static) {
         f();
         true
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_wallpaper_of_plasma_is_taken_over() {
+        let t = "[Containments][1]\nformfactor=0\nlastScreen=0\nwallpaperplugin=org.kde.image\n\n[Containments][1][Wallpaper][org.kde.image][General]\nImage=file:///a.jpg\n\n\
+                 [Containments][2]\nformfactor=2\nlastScreen=0\nwallpaperplugin=org.kde.image\n\n[Containments][3]\nformfactor=0\nlastScreen=1\nwallpaperplugin=org.kde.color\n\
+                 [Containments][3][Wallpaper][org.kde.color][General]\nColor=1,2,3\n";
+        let k = of_plasma(t);
+        assert_eq!(k.len(), 2);
+        assert_eq!((k[&0].image.as_str(), k[&1].plugin.as_str(), k[&1].colour), ("file:///a.jpg", "org.kde.color", 0x010203));
+    }
 }

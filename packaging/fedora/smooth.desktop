@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Smooth
+Comment=KDE Plasma with Smooth as its shell
+Exec=/usr/libexec/smooth-session
+TryExec=/usr/bin/startplasma-wayland
+DesktopNames=KDE

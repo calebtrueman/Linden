@@ -1,0 +1,51 @@
+#!/bin/sh
+# A session of Plasma in which Smooth takes the place of plasmashell.
+#   smooth-session              start the session and stay until it ends
+#   smooth-session --shell PID  the shell of the session that this process has started
+#   smooth-session --fallback   back to the shell of Plasma, for the rest of this session
+umask 022
+dir="${XDG_RUNTIME_DIR:?}/systemd/user/plasma-plasmashell.service.d"
+
+forget() {
+    rm -f "$dir/smooth.conf"
+    rmdir "$dir" 2>/dev/null
+    systemctl --user daemon-reload
+}
+
+case "$1" in
+--shell)
+    # Whoever was cut off may have left word for a session that is long over. Then this one belongs to Plasma.
+    if grep -qs smooth-session "/proc/$2/cmdline"; then
+        exec /usr/bin/smooth --shell
+    fi
+    exec /usr/bin/plasmashell --no-respawn
+    ;;
+--fallback)
+    # It may only be about to end.
+    systemctl --user stop plasma-plasmashell.service
+    [ -x /usr/bin/smooth ] && /usr/bin/smooth --restore
+    forget
+    systemctl --user reset-failed plasma-plasmashell.service
+    exec systemctl --user --no-block start plasma-plasmashell.service
+    ;;
+esac
+
+# Without "direct" the first crash would count as a failure already, and Smooth would not be started again.
+mkdir -p "$dir" && cat >"$dir/smooth.conf" <<EOF
+[Unit]
+OnFailure=smooth-fallback.service
+
+[Service]
+RestartMode=direct
+ExecStart=
+ExecStart=/usr/libexec/smooth-session --shell $$
+EOF
+systemctl --user daemon-reload
+trap 'forget; exit 0' TERM INT HUP
+start=/usr/libexec/plasma-dbus-run-session-if-needed
+[ -x "$start" ] || start=
+$start /usr/bin/startplasma-wayland &
+wait $!
+code=$?
+forget
+exit $code

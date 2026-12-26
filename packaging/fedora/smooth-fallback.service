@@ -1,0 +1,7 @@
+[Unit]
+Description=Plasma's own shell, when Smooth cannot go on or is not wanted any more
+
+[Service]
+Type=oneshot
+Slice=session.slice
+ExecStart=/usr/libexec/smooth-session --fallback

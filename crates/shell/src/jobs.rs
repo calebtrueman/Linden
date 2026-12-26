@@ -20,6 +20,15 @@ use std::time::{Duration, Instant};
 
 /// Everything that arrives from other threads.
 pub enum Msg {
+    /// The right button on the desktop: on what, on which screen, and where.
+    #[cfg(not(windows))]
+    Desk(crate::desktop::On, (isize, f32, f32)),
+    /// A message of our own.
+    #[cfg(not(windows))]
+    Say(String),
+    /// Something for whoever is the shell.
+    #[cfg(not(windows))]
+    Host(os::host::Event),
     Key(os::keys::Key),
     Track(Option<os::media::Track>),
     Players(Vec<os::media::Player>),

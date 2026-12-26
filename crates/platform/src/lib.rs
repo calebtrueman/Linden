@@ -58,6 +58,12 @@ pub mod desk;
 #[path = "linux/entries.rs"]
 mod entries;
 #[cfg(not(windows))]
+#[path = "linux/folder.rs"]
+pub mod folder;
+#[cfg(not(windows))]
+#[path = "linux/host.rs"]
+pub mod host;
+#[cfg(not(windows))]
 #[path = "linux/kwin.rs"]
 mod kwin;
 mod pixels;

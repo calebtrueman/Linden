@@ -213,12 +213,33 @@ impl App {
             }
             Act::NoteOpen(id) => {
                 let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.note)).cloned();
+                #[cfg(not(windows))]
+                if self.run.shell && note.as_ref().is_some_and(|n| n.link.is_some()) {
+                    // The program hears of it before the notification is gone.
+                    notify::choose(id, "default");
+                    return self.dismiss(id);
+                }
                 self.dismiss(id);
                 match note {
                     Some(notify::Note { link: Some(l), .. }) => self.act(Act::Url(l), at),
                     Some(n) if !n.aumid.is_empty() => self.show(&self.st.sender(&n)),
                     _ => {}
                 }
+            }
+            #[cfg(not(windows))]
+            Act::NoteChoose(id, key) => {
+                notify::choose(id, &key);
+                if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) {
+                    self.st.toast = None;
+                    self.dirty |= topic::NOTES;
+                }
+            }
+            #[cfg(windows)]
+            Act::NoteChoose(..) => {}
+            #[cfg(not(windows))]
+            Act::Desk(d) => {
+                self.close_menu();
+                crate::desktop::tell(crate::desktop::Cmd::Do(d));
             }
             Act::NoteDismiss(id) => self.dismiss(id),
             Act::NotesClear => {

@@ -133,6 +133,25 @@ pub fn read(_owner: isize) -> Option<Clip> {
         _ => text(b).map(Clip::Text),
     }
 }
+/// The clipboard is empty when the program that filled it ends. As the shell we hold on to the contents, as
+/// Plasma does.
+fn keep(turn: u32, empty: bool) {
+    static LAST: Mutex<Option<Clip>> = Mutex::new(None);
+    if empty {
+        // Some empty it for a moment before they fill it.
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let last = LAST.lock().unwrap().clone();
+        if let Some(c) = last.filter(|_| TURN.load(SeqCst) == turn) {
+            write(0, &c);
+        }
+        return;
+    }
+    let c = read(0);
+    if TURN.load(SeqCst) == turn {
+        // What is secret is gone when it is gone.
+        *LAST.lock().unwrap() = c;
+    }
+}
 /// Several notifications may refer to the same contents. Zero is unknown.
 pub fn read_changed(owner: isize, last: &mut u32) -> Option<Clip> {
     let now = TURN.load(SeqCst);
@@ -144,7 +163,25 @@ pub fn read_changed(owner: isize, last: &mut u32) -> Option<Clip> {
     c
 }
 
+/// Marks files that are to be moved, not copied.
+const CUT: &str = "application/x-kde-cutselection";
+/// Whether there are files in there.
+pub fn has_files() -> bool {
+    NOW.lock().unwrap().as_ref().is_some_and(|n| n.1.iter().any(|k| k == "text/uri-list"))
+}
+/// Whether the files in there are to be moved.
+pub fn cut() -> bool {
+    let has = NOW.lock().unwrap().as_ref().is_some_and(|n| n.1.iter().any(|k| k == CUT));
+    has && receive(CUT, 16).is_some_and(|b| b.starts_with(b"1"))
+}
+/// Put files in there, to be moved or copied by whoever takes them out.
+pub fn write_files(files: &[String], cut: bool) -> bool {
+    write_as(0, &Clip::Files(files.to_vec()), cut)
+}
 pub fn write(owner: isize, c: &Clip) -> bool {
+    write_as(owner, c, false)
+}
+fn write_as(owner: isize, c: &Clip, cut: bool) -> bool {
     let Some(b) = board() else { return false };
     let mut all: Vec<(&str, Arc<Vec<u8>>)> = vec![];
     let texts = |all: &mut Vec<(&str, Arc<Vec<u8>>)>, s: String| {
@@ -155,8 +192,11 @@ pub fn write(owner: isize, c: &Clip) -> bool {
         Clip::Text(s) => texts(&mut all, s.clone()),
         Clip::Files(v) => {
             let uris: String = v.iter().map(|p| file_uri(p) + "\r\n").collect();
-            all.push(("x-special/gnome-copied-files", Arc::new(format!("copy\n{}", uris.trim_end().replace("\r\n", "\n")).into_bytes())));
+            all.push(("x-special/gnome-copied-files", Arc::new(format!("{}\n{}", if cut { "cut" } else { "copy" }, uris.trim_end().replace("\r\n", "\n")).into_bytes())));
             all.push(("text/uri-list", Arc::new(uris.into_bytes())));
+            if cut {
+                all.push((CUT, Arc::new(b"1".to_vec())));
+            }
             texts(&mut all, v.join("\n"));
         }
         Clip::Image(p) => match crate::image::png(p) {
@@ -208,7 +248,10 @@ impl Dispatch<device::ExtDataControlDeviceV1, ()> for St {
                 OWNER.store(COMING.swap(0, SeqCst), SeqCst);
                 let front = desk::window(desk::front());
                 *FROM.lock().unwrap() = front.and_then(|w| crate::util::process_path(w.pid)).unwrap_or_default();
-                TURN.fetch_add(1, SeqCst);
+                let turn = TURN.fetch_add(1, SeqCst) + 1;
+                if crate::host::shell() {
+                    crate::util::thread("clipboard keep", move || keep(turn, empty));
+                }
                 if !empty {
                     if let Some(p) = CHANGED.lock().unwrap().as_ref() {
                         p(());

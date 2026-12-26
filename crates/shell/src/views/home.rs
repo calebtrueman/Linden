@@ -120,7 +120,7 @@ pub fn draw(ui: &mut Ui) {
             }
         } else {
             let extra = if on == Tab::Todo { 0.0 } else { 34.0 };
-            ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
+            ui.out.body = Some((list, height(st, on) + extra));
         }
     }
     if h.calendar {
@@ -268,6 +268,16 @@ fn row_height(t: Tab) -> f32 {
         Tab::Notes => 62.0,
     }
 }
+/// With what a notification offers under it.
+fn note_height(n: &smooth_platform::notify::Note) -> f32 {
+    row_height(Tab::Notes) + if n.actions.is_empty() { 0.0 } else { 34.0 }
+}
+fn height(st: &State, t: Tab) -> f32 {
+    match t {
+        Tab::Notes => st.notes.iter().map(note_height).sum(),
+        _ => rows(st, t) as f32 * row_height(t),
+    }
+}
 pub fn ago(st: &State, utc: i64) -> String {
     let s = (super::bar::utc(st) - utc).max(0);
     match s {
@@ -335,7 +345,9 @@ pub fn body(ui: &mut Ui) {
         Tab::Notes => {
             for n in &st.notes {
                 let mut r = a.cut_top(h);
-                let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
+                let all = note_height(n);
+                let more = a.cut_top(all - h);
+                let hit = rect(r.x, r.y + 1.0, r.w, all - 2.0);
                 ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), 12.0, Act::NoteOpen(n.id));
                 r.cut_left(8.0);
                 ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
@@ -345,6 +357,12 @@ pub fn body(ui: &mut Ui) {
                 ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
                 let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
                 ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
+                if !n.actions.is_empty() {
+                    let v: Vec<_> = n.actions.iter().take(3).collect();
+                    for (b, (key, label)) in rect(more.x + 52.0, more.y - 5.0, more.w - 60.0, 28.0).columns(v.len(), 6.0).into_iter().zip(v) {
+                        ui.button(b, None, label, Kind::Normal, Act::NoteChoose(n.id, key.clone()));
+                    }
+                }
             }
             ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
         }

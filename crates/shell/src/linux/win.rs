@@ -44,6 +44,7 @@ static LATER: Mutex<Vec<Ev>> = Mutex::new(vec![]);
 /// Written to in order to end the waiting.
 static BELL: AtomicI32 = AtomicI32::new(-1);
 static TERM: AtomicBool = AtomicBool::new(false);
+static OVER: AtomicBool = AtomicBool::new(false);
 static BROKEN: AtomicBool = AtomicBool::new(false);
 
 pub fn push(e: Ev) {
@@ -94,13 +95,13 @@ enum Kind {
     /// Only the thread at the edge that calls the bar back: left, top, width, height in pixels.
     Part(i32, i32, i32, i32),
 }
-struct Buffer {
-    buf: wl_buffer::WlBuffer,
-    px: *mut u32,
-    len: usize,
-    free: bool,
+pub struct Buffer {
+    pub buf: wl_buffer::WlBuffer,
+    pub px: *mut u32,
+    pub len: usize,
+    pub free: bool,
     /// What has changed since it was painted.
-    stale: Vec<IRect>,
+    pub stale: Vec<IRect>,
 }
 impl Drop for Buffer {
     fn drop(&mut self) {
@@ -388,7 +389,7 @@ impl Pane {
     }
 }
 /// Add to what has to be painted anew, and keep the list short.
-fn join(to: &mut Vec<IRect>, more: &[IRect]) {
+pub fn join(to: &mut Vec<IRect>, more: &[IRect]) {
     for m in more {
         if !to.iter().any(|t| t.x0 <= m.x0 && t.y0 <= m.y0 && t.x1 >= m.x1 && t.y1 >= m.y1) {
             to.retain(|t| !(m.x0 <= t.x0 && m.y0 <= t.y0 && m.x1 >= t.x1 && m.y1 >= t.y1));
@@ -418,7 +419,10 @@ fn rows(r: Rect, q: f32) -> Vec<(i32, i32, i32, i32)> {
     out
 }
 /// Memory shared with the compositor, empty at first.
-fn buffer(shm: &wl_shm::WlShm, w: i32, h: i32, qh: &QueueHandle<St>, who: (usize, u32)) -> Option<Buffer> {
+pub fn buffer<S>(shm: &wl_shm::WlShm, w: i32, h: i32, qh: &QueueHandle<S>, who: (usize, u32)) -> Option<Buffer>
+where
+    S: Dispatch<wl_shm_pool::WlShmPool, ()> + Dispatch<wl_buffer::WlBuffer, (usize, u32)> + 'static,
+{
     let len = (w * h) as usize;
     unsafe {
         let fd = libc::memfd_create(c"smooth".as_ptr(), libc::MFD_CLOEXEC);
@@ -485,7 +489,12 @@ pub fn register() -> Result<()> {
     Ok(())
 }
 
-extern "C" fn ended(_: libc::c_int) {
+/// Whether we were told to end together with the session, and not by the user.
+pub fn session_ends() -> bool {
+    OVER.load(SeqCst)
+}
+extern "C" fn ended(s: libc::c_int) {
+    OVER.store(s != libc::SIGINT, SeqCst);
     TERM.store(true, SeqCst);
     wake(HOST);
 }
@@ -519,7 +528,7 @@ pub fn host() -> Result<isize> {
     hear(true, "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path='/org/freedesktop/UPower/PowerProfiles'", |_| Some(Ev::Power));
     hear(false, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.kde.plasmashell'", |m| {
         let (_, _, new) = m.body().deserialize::<(String, String, String)>().ok()?;
-        (!new.is_empty()).then_some(Ev::Explorer)
+        (!new.is_empty() && !smooth_platform::host::shell()).then_some(Ev::Explorer)
     });
     answer();
     Ok(HOST)
@@ -882,8 +891,18 @@ impl St {
         ["text/uri-list", "text/plain;charset=utf-8", "UTF8_STRING", "text/plain"].iter().find(|k| kinds.iter().any(|x| x == *k)).map(|k| k.to_string())
     }
 }
+/// The keyboard as the compositor describes it.
+pub fn keymap(fd: OwnedFd, size: u32) -> Option<xkb::State> {
+    let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+    let mut b = vec![0; size as usize];
+    // Everybody shares the file, so its position means nothing.
+    std::os::unix::fs::FileExt::read_exact_at(&std::fs::File::from(fd), &mut b, 0).ok()?;
+    let text = String::from_utf8_lossy(&b).trim_end_matches('\0').to_string();
+    let map = xkb::Keymap::new_from_string(&ctx, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS);
+    map.map(|m| xkb::State::new(&m))
+}
 /// Keys of X11 by the numbers of Windows.
-fn named(sym: u32) -> Option<u16> {
+pub fn named(sym: u32) -> Option<u16> {
     let v = match sym {
         0x61..=0x7a => return Some(sym as u16 - 0x20),
         0x41..=0x5a | 0x30..=0x39 => return Some(sym as u16),
@@ -929,7 +948,7 @@ fn named(sym: u32) -> Option<u16> {
     Some(v.0)
 }
 /// The letters and digits of a keyboard that writes something else, by where they are.
-fn by_place(code: u32) -> u16 {
+pub fn by_place(code: u32) -> u16 {
     let row = |from: u32, s: &str| code.checked_sub(from).and_then(|i| s.as_bytes().get(i as usize).copied()).map(|b| b as u16);
     row(2, "1234567890").or_else(|| row(16, "QWERTYUIOP")).or_else(|| row(30, "ASDFGHJKL")).or_else(|| row(44, "ZXCVBNM")).unwrap_or(0)
 }
@@ -1112,15 +1131,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for St {
         use wl_keyboard::{Event::*, KeyState, KeymapFormat};
         match e {
             Keymap { format: WEnum::Value(KeymapFormat::XkbV1), fd, size } => {
-                let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-                let mut b = vec![0; size as usize];
-                // Everybody shares the file, so its position means nothing.
-                if std::os::unix::fs::FileExt::read_exact_at(&std::fs::File::from(fd), &mut b, 0).is_err() {
-                    return;
-                }
-                let text = String::from_utf8_lossy(&b).trim_end_matches('\0').to_string();
-                let map = xkb::Keymap::new_from_string(&ctx, text, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS);
-                st.keyboard.state = map.map(|m| xkb::State::new(&m));
+                st.keyboard.state = keymap(fd, size);
                 st.keyboard.letters.clear();
             }
             Enter { surface, .. } => {

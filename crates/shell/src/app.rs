@@ -144,6 +144,8 @@ impl Services {
 pub struct Run {
     /// Beside the Windows taskbar: no keys taken, nothing hidden.
     pub trial: bool,
+    /// In place of Plasma's shell, not beside it.
+    pub shell: bool,
     /// Never take the keyboard; for automatic checks.
     pub hands_off: bool,
     /// Only on these screens: the first is bit 0. None of them means whatever the settings say.
@@ -252,10 +254,16 @@ impl App {
         let host = win::host()?;
         let (link, rx) = Link::new(host);
         #[cfg(not(windows))]
+        if run.shell {
+            // The rest asks whether we are.
+            os::host::start(link.post(Msg::Host)).map_err(windows::core::Error::new)?;
+        }
+        #[cfg(not(windows))]
         smooth_compose::painter::set_system_family(&util::font());
         let gfx = Gfx::new()?;
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
+        st.shell = run.shell;
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
@@ -268,7 +276,7 @@ impl App {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
             net: net::start(link.post(Msg::Net)),
-            notes: st.cfg.reads_notifications().then(|| notify::start(link.post(Msg::Notes))),
+            notes: (run.shell || st.cfg.reads_notifications()).then(|| notify::start(link.post(Msg::Notes))),
             light: power::brightness(link.post(Msg::Screens)),
             power: power::schemes(link.post(Msg::Schemes)),
             stats: jobs::stats(&link),
@@ -341,6 +349,11 @@ impl App {
         a.look();
         a.windows();
         a.build()?;
+        #[cfg(not(windows))]
+        if run.shell {
+            crate::desktop::start(&a.link)?;
+            os::host::ready();
+        }
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
         a.take_over();
@@ -737,6 +750,8 @@ impl App {
             Ev::Settings(what) => {
                 // SPI_SETDESKWALLPAPER
                 if what == 0x14 {
+                    #[cfg(not(windows))]
+                    crate::desktop::tell(crate::desktop::Cmd::Wallpaper);
                     self.wallpaper();
                 }
                 let look = util::system_look();
@@ -771,7 +786,7 @@ impl App {
             }
             Ev::Explorer => {
                 // A new taskbar knows nothing about the old one, nor about our strips.
-                if !self.run.trial {
+                if !self.run.trial && !self.run.shell {
                     taskbar::cover_again();
                 }
                 for s in &mut self.screens {
@@ -975,7 +990,7 @@ impl App {
                 }
             }
             Msg::Windows(wins::Change::Taskbar) => {
-                if !self.run.trial {
+                if !self.run.trial && !self.run.shell {
                     taskbar::cover();
                     self.after(Tick::Cover, 300);
                 }
@@ -1054,6 +1069,18 @@ impl App {
                 self.mend_pins();
                 self.windows();
             }
+            #[cfg(not(windows))]
+            Msg::Desk(on, at) => self.open_menu(What::Menu(Menu::Desk(on)), at.0, at.1, at.2),
+            #[cfg(not(windows))]
+            Msg::Say(text) => self.say(&text, ""),
+            #[cfg(not(windows))]
+            Msg::Host(e) => match e {
+                os::host::Event::Say(what, how) => self.word(&what, &how),
+                os::host::Event::Start => self.message(Msg::Key(keys::Key::Win)),
+                os::host::Event::Desktop => {
+                    taskbar::toggle_desktop();
+                }
+            },
             #[cfg(not(windows))]
             Msg::TrayMenu(key, items, at) => {
                 self.st.tray_menu = (key.clone(), items);
@@ -1256,6 +1283,8 @@ impl App {
             }
             return;
         }
+        #[cfg(not(windows))]
+        crate::desktop::tell(crate::desktop::Cmd::Screens);
         self.start_over();
     }
     pub fn start_over(&mut self) {
@@ -1272,7 +1301,7 @@ impl App {
         } else {
             self.after(Tick::Display, 2000);
             self.failed += 1;
-            if self.failed == GIVE_BACK && !self.run.trial {
+            if self.failed == GIVE_BACK && !self.run.trial && !self.run.shell {
                 // Nothing to show, so nobody should have to do without the real one.
                 keys::stop();
                 tray::stop();
@@ -1317,7 +1346,10 @@ impl App {
         self.take_keys();
         let g = &self.st.cfg.general;
         let on = !self.run.trial;
-        if on && g.replace_taskbar {
+        if self.run.shell {
+            // There is no other bar to hide.
+            tray::start(self.link.post(Msg::Tray));
+        } else if on && g.replace_taskbar {
             taskbar::hide();
             self.after(Tick::Cover, 500);
             // Better before there is a tray host of ours in between, but not at any price.
@@ -1334,9 +1366,15 @@ impl App {
     fn reserve(&mut self) {
         let c = &self.st.cfg;
         wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
-        let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
+        let on = c.bar.reserve_space && c.bar.hide == Hide::Never && (c.general.replace_taskbar || self.run.shell) && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
+        }
+        #[cfg(not(windows))]
+        {
+            let h = if on || c.bar.hide == Hide::Never { crate::layout::STRIP } else { 0.0 };
+            let (top, bottom) = if c.bar.edge == Edge::Top { (h, 0.0) } else { (0.0, h) };
+            crate::desktop::tell(crate::desktop::Cmd::Look(self.st.pal.accent, top, bottom));
         }
     }
 
@@ -1825,6 +1863,11 @@ impl App {
         self.dirty |= topic::NOTES;
     }
     pub fn quiet(&self) -> bool {
+        // A program that shows a presentation, for instance, has asked for it.
+        #[cfg(not(windows))]
+        if self.run.shell && notify::INHIBITED.load(Relaxed) {
+            return true;
+        }
         self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
     }
     /// Let the pill say something.
@@ -1841,7 +1884,8 @@ impl App {
         if self.st.cfg.alerts.agents != Agents::Off && self.st.t3().is_some_and(|a| a.id == self.st.sender(&n)) {
             return;
         }
-        let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+        // What is urgent stays until somebody has seen it.
+        let secs = Duration::from_secs(if n.urgent { 3600 } else { self.st.cfg.alerts.seconds as u64 });
         if self.st.cfg.alerts.codes {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
                 let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
@@ -1851,14 +1895,26 @@ impl App {
                 return;
             }
         }
-        if self.st.cfg.alerts.in_pill && !self.quiet() {
+        if self.st.cfg.alerts.in_pill && (!self.quiet() || n.urgent) {
             self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
+            self.dirty |= topic::NOTES;
+        }
+    }
+    /// What Plasma would show in the middle of the screen for a moment.
+    #[cfg(not(windows))]
+    fn word(&mut self, what: &str, how: &str) {
+        let n =
+            notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: what.into(), body: how.into(), at: util::now(), face: None, link: None, actions: vec![], urgent: false };
+        // Something that somebody wrote is not pushed aside by it.
+        if self.st.toast.as_ref().is_none_or(|t| t.note.id == 0) {
+            self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_millis(1500), to: To::Sender });
             self.dirty |= topic::NOTES;
         }
     }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
-        let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None };
+        let n =
+            notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None, actions: vec![], urgent: false };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
@@ -1944,7 +2000,7 @@ impl App {
                 let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&exe)).map_or(exe, |a| a.id.clone());
                 if !self.st.cfg.alerts.muted.contains(&id) {
                     let app = self.st.app_name(&id);
-                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None });
+                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, link: None, actions: vec![], urgent: false });
                 }
             }
         }
@@ -2139,7 +2195,8 @@ impl App {
             self.st.events.clear();
             self.later(Tick::Calendars, 0);
         }
-        if now.reads_notifications() != self.to.notes.is_some() {
+        // Whoever is the shell receives them for everybody.
+        if !self.run.shell && now.reads_notifications() != self.to.notes.is_some() {
             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));
             self.st.notes.clear();
             self.st.notes_denied = false;
@@ -2208,7 +2265,7 @@ impl App {
         keys::stop();
         tray::stop();
         self.screens.clear();
-        if !self.run.trial {
+        if !self.run.trial && !self.run.shell {
             taskbar::give_back(Duration::from_secs(2));
         }
     }

@@ -18,7 +18,7 @@ ICONS = {
     0xE777: "arrow_counterclockwise", 0xF3B1: "sign_out", 0xF5B0: "play!", 0xF8AE: "pause!", 0xF8AD: "next!", 0xF8AC: "previous!",
     0xEA8F: "alert", 0xE787: "calendar_ltr", 0xE710: "add", 0xE896: "arrow_download", 0xE74D: "delete", 0xE718: "pin", 0xE77A: "pin_off",
     0xE711: "dismiss", 0xE73E: "checkmark", 0xE76C: "chevron_right", 0xE76B: "chevron_left", 0xE70D: "chevron_down", 0xE70E: "chevron_up",
-    0xE72B: "arrow_left", 0xE8B7: "folder", 0xE8A5: "document", 0xE774: "globe", 0xE8EF: "calculator", 0xE8C8: "copy",
+    0xE72B: "arrow_left", 0xE8B7: "folder", 0xE8A5: "document", 0xE774: "globe", 0xE8EF: "calculator", 0xE8C8: "copy", 0xE8C6: "cut",
     0xE77F: "clipboard_paste", 0xE722: "camera", 0xE720: "mic", 0xE706: "weather_sunny", 0xF08C: "dark_theme", 0xE916: "timer",
     0xE823: "clock", 0xE950: "developer_board", 0xEEA0: "ram", 0xEDA2: "hard_drive", 0xE968: "virtual_network", 0xE7F6: "headphones",
     0xE7F5: "speaker_box", 0xE765: "keyboard", 0xE77B: "person", 0xE771: "paint_brush", 0xE71D: "apps_list", 0xE946: "info",

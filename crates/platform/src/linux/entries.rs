@@ -300,7 +300,10 @@ fn themes() -> Vec<Theme> {
             };
             for r in &roots {
                 let path = r.join(&name).join(d);
-                if path.is_dir() {
+                // The small pictures of files and folders have one colour and are meant for lists. Drawn for a finer
+                // screen they have the size of the big ones, but still look like small ones.
+                let small = n("Scale").unwrap_or(1) > 1 && ["mimetypes", "places"].iter().any(|k| d.contains(k));
+                if path.is_dir() && !small {
                     folders.push(Folder { path, size, scale: n("Scale").unwrap_or(1), min, max });
                 }
             }

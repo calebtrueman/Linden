@@ -29,6 +29,10 @@ fn entry() -> String {
     ENTRY.replace(OURS, &if p.contains(' ') { format!("\"{p}\"") } else { p })
 }
 
+/// At the start of the session nobody asks for the settings of a copy that is there already.
+fn at_start(entry: &str) -> String {
+    entry.lines().map(|l| if l.starts_with("Exec=") { format!("{l} --start\n") } else { format!("{l}\n") }).collect()
+}
 fn start_file() -> PathBuf {
     util::config_home().join("autostart").join(format!("{APP_ID}.desktop"))
 }
@@ -40,7 +44,7 @@ pub fn set_autostart(on: bool) -> Done {
     let f = start_file();
     if on {
         std::fs::create_dir_all(f.parent().unwrap()).map_err(wrong)?;
-        std::fs::write(&f, entry()).map_err(wrong)
+        std::fs::write(&f, at_start(&entry())).map_err(wrong)
     } else {
         match std::fs::remove_file(&f) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(wrong(e)),
@@ -88,14 +92,18 @@ pub fn install() -> Done {
     announce();
     if from != to {
         if autostart() {
-            std::fs::write(start_file(), ENTRY.replace(OURS, &to.to_string_lossy())).map_err(wrong)?;
+            std::fs::write(start_file(), at_start(&ENTRY.replace(OURS, &to.to_string_lossy()))).map_err(wrong)?;
         }
         Command::new(&to).spawn().map_err(wrong)?;
     }
     Ok(())
 }
-/// The package has its version from elsewhere.
-pub fn refresh() {}
+/// The package has its version from elsewhere. Only what was written before `--start` was there is brought up to date.
+pub fn refresh() {
+    if autostart() && std::fs::read_to_string(start_file()).is_ok_and(|t| !t.contains(" --start\n")) {
+        let _ = set_autostart(true);
+    }
+}
 
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {

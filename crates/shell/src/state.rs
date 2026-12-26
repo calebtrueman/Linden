@@ -90,6 +90,9 @@ pub enum Menu {
     /// this by itself.
     #[cfg(not(windows))]
     Program(String, Vec<i32>),
+    /// Of the desktop, or of what is chosen on it.
+    #[cfg(not(windows))]
+    Desk(crate::desktop::On),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,6 +174,11 @@ pub enum Claude {
 #[derive(Clone)]
 pub enum Act {
     None,
+    #[cfg(not(windows))]
+    Desk(crate::desktop::Do),
+    /// One of the things a notification offers.
+    #[cfg_attr(windows, allow(dead_code))]
+    NoteChoose(u32, String),
     Open(What),
     Toggle(What),
     Close,
@@ -368,6 +376,8 @@ pub enum Pill {
 }
 
 pub struct State {
+    /// Nobody else shows a bar or a wallpaper.
+    pub shell: bool,
     pub cfg: Config,
     pub look: os::util::SystemLook,
     pub pal: Palette,
@@ -466,6 +476,7 @@ impl State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
         State {
+            shell: false,
             pal: Palette::new(true, accent, cfg.look.tint),
             cfg,
             look,

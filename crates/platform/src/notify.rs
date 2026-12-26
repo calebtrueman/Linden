@@ -25,6 +25,10 @@ pub struct Note {
     pub face: Option<Face>,
     /// Where a click leads, when the notification says so itself.
     pub link: Option<String>,
+    /// Further things to choose: what the program calls it, and what the user reads. Windows does not tell.
+    pub actions: Vec<(String, String)>,
+    /// Stays until somebody has seen it.
+    pub urgent: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -78,6 +82,8 @@ fn read(ids: &[u32], known: &[Note]) -> Option<Vec<Note>> {
             at: at.parse::<i64>().unwrap_or(0) / 10_000_000 - 11_644_473_600,
             face: face(&xml),
             link: link(&xml),
+            actions: vec![],
+            urgent: false,
         });
     }
     Some(out)
@@ -105,6 +111,8 @@ fn ask(n: &UserNotification) -> Result<Note> {
         at: n.CreationTime()?.UniversalTime / 10_000_000 - 11_644_473_600,
         face: None,
         link: None,
+        actions: vec![],
+        urgent: false,
     })
 }
 

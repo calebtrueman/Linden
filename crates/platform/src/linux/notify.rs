@@ -10,6 +10,9 @@ use std::time::Duration;
 use zbus::blocking::connection::Builder;
 use zbus::zvariant::Value;
 
+#[path = "server.rs"]
+mod server;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
     pub id: u32,
@@ -22,6 +25,19 @@ pub struct Note {
     pub face: Option<Face>,
     /// Where a click leads, when the notification says so itself.
     pub link: Option<String>,
+    /// Further things to choose: what the program calls it, and what the user reads.
+    pub actions: Vec<(String, String)>,
+    /// Stays until somebody has seen it.
+    pub urgent: bool,
+}
+impl Note {
+    /// It takes the place of another one.
+    fn renumber(&mut self, id: u32) {
+        self.id = id;
+        if self.link.is_some() {
+            self.link = Some(format!("{CLICK}{id}"));
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -38,6 +54,8 @@ pub enum Cmd {
 }
 /// We show them ourselves, so Plasma need not. It still keeps them.
 pub static INSTEAD: AtomicBool = AtomicBool::new(false);
+/// Somebody, like a program that shows a presentation, has asked for silence. Only known when we are the shell.
+pub static INHIBITED: AtomicBool = AtomicBool::new(false);
 /// Links that mean "what a click on that notification does".
 pub const CLICK: &str = "notification:";
 
@@ -70,7 +88,11 @@ fn note(id: u32, app_name: String, app_icon: &str, title: String, body: &str, ac
     let origin = bus::text(hints, "x-kde-display-appname");
     let app = [origin, name, app_name].into_iter().find(|n| !n.is_empty()).unwrap_or_default();
     let link = actions.chunks(2).any(|a| a[0] == "default").then(|| format!("{CLICK}{id}"));
-    Note { id, app, aumid, title, body: plain(body), at: crate::util::now(), face: face(id, hints), link }
+    // The others are only offered by whoever receives them.
+    let others =
+        if crate::host::shell() || cfg!(test) { actions.as_chunks::<2>().0.iter().filter(|a| a[0] != "default" && !a[1].is_empty()).map(|a| (a[0].clone(), a[1].clone())).collect() } else { vec![] };
+    let urgent = bus::num(hints, "urgency") == Some(2.0);
+    Note { id, app, aumid, title, body: plain(body), at: crate::util::now(), face: face(id, hints), link, actions: others, urgent }
 }
 /// Bodies may be written in a little HTML.
 fn plain(s: &str) -> String {
@@ -154,11 +176,37 @@ const SERVER: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 /// Do what a click on it would do.
 pub fn click(id: u32) -> bool {
-    Peer::session(SERVER, PATH, "org.kde.NotificationManager").is_some_and(|p| p.ask("InvokeAction", &(id, "default")).is_ok())
+    choose(id, "default")
+}
+static TO: Mutex<Option<Sender<server::In>>> = Mutex::new(None);
+/// Do one of the things a notification offers.
+pub fn choose(id: u32, key: &str) -> bool {
+    if crate::host::shell() {
+        return TO.lock().unwrap().as_ref().is_some_and(|t| t.send(server::In::Act(id, key.into())).is_ok());
+    }
+    Peer::session(SERVER, PATH, "org.kde.NotificationManager").is_some_and(|p| p.ask("InvokeAction", &(id, key)).is_ok())
 }
 
 pub fn start(post: Post<Event>) -> Sender<Cmd> {
     let (tx, rx) = channel::<Cmd>();
+    if crate::host::shell() {
+        let (to, inbox) = channel();
+        *TO.lock().unwrap() = Some(to.clone());
+        let more = to.clone();
+        crate::util::thread("notification commands", move || {
+            for c in rx {
+                if more.send(server::In::Do(c)).is_err() {
+                    return;
+                }
+            }
+            let _ = more.send(server::In::End);
+        });
+        crate::util::thread("notifications", move || {
+            let _ = std::fs::remove_dir_all(faces());
+            server::run(to, inbox, post);
+        });
+        return tx;
+    }
     let (all, inbox) = channel::<In>();
     let from = all.clone();
     crate::util::thread("notification commands", move || {

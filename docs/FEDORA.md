@@ -19,6 +19,35 @@ It is in the application menu as well. The welcome page and *Settings* can make 
 ends it, `smooth --restore` brings the panel back whatever happened, and `sudo dnf remove smooth-shell` removes it. Run
 `smooth --uninstall` first if you also want your settings gone; they live in `~/.local/share/smooth`.
 
+## As the whole shell
+
+After installing the package there is a second session on the login screen: choose **Smooth** instead of *Plasma*. In it
+`plasmashell` does not run at all, and Smooth does its work:
+
+- the **wallpaper**, one for each screen. The first time it is the one you had; change it in *System Settings* as before.
+- the **desktop**: the files in your desktop folder, on the first screen. Drag them around or into folders, into and out of Dolphin,
+  mark several with a frame, rename with F2, delete to the trash. The right button has the rest.
+- **notifications** of all programs, Flatpaks included, with their buttons. Urgent ones stay until you have seen them, and a program
+  that shows a presentation can ask for quiet.
+- the **messages in the middle of the screen**: brightness, keyboard layout, touchpad and so on appear in the pill.
+- the **clipboard** keeps what you copied after the program it came from has ended.
+
+KWin, the settings, the lock screen and the other services of Plasma stay what they were. Your panels and widgets are not touched
+either; they are there again when you choose *Plasma* the next time.
+
+If Smooth crashes, systemd starts it again. If that happens several times within a minute, or when you choose *Quit*, Plasma's own
+shell takes over in the running session. Nothing about the ordinary *Plasma* session is changed by the package.
+
+What the shell of Plasma has and Smooth does not:
+
+- widgets on the desktop and activities;
+- wallpapers that move or change by themselves, and other ways of fitting a picture than filling the screen;
+- the common list of copies that are under way: Dolphin and others show a window of their own instead;
+- answering a message from within the notification;
+- input methods while renaming a file on the desktop.
+
+The session needs the systemd start of Plasma, which Fedora uses. If you have switched that off, you get the ordinary shell.
+
 ## Your panel always comes back
 
 Smooth hides the panels at the edges of the screen and borrows the Windows key, Alt+Tab, Win+V and the others from Plasma. What they
@@ -49,6 +78,9 @@ Smooth should be started from its package, or after `smooth --install`, and not 
 
 - Wi-Fi, Bluetooth, battery, power plans and laptop brightness, for want of the hardware.
 - Real graphics cards: everything was drawn by the processor in the tests.
+- The *Smooth* session behind a real login screen. It was started, crashed, quit and ended with a real systemd, KWin and Plasma
+  in a container.
+- The icons and the wallpaper of that session on a screen with a scale such as 125 or 150 %.
 - Touch screens, input methods, games in full screen, ARM64.
 
 ## Building the package

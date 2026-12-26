@@ -9,6 +9,9 @@ mod acts;
 mod app;
 mod claude;
 mod clips;
+#[cfg(not(windows))]
+#[path = "linux/desktop.rs"]
+mod desktop;
 #[cfg_attr(not(windows), path = "linux/drop.rs")]
 mod drop;
 mod ev;
@@ -58,6 +61,8 @@ const HELP: &str = "smooth [option]
 const HELP: &str = "smooth [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the panel of Plasma: nothing is hidden, no keys are taken
+  --start       start, unless it runs already
+  --shell       be the shell of the session: with a wallpaper and a desktop, in place of plasmashell
   --quit        end the running copy
   --restore     bring the panels and shortcuts of Plasma back
   --install     copy to ~/.local/bin, with an entry in the menu; not needed after installing the package
@@ -86,7 +91,9 @@ fn main() {
     let _ = unsafe { windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     smooth_core::i18n::set_language(util::system_look().language);
     match first {
-        "" | "--try" => run(first == "--try"),
+        "" | "--try" => run(first),
+        #[cfg(not(windows))]
+        "--start" | "--shell" => run(first),
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");
@@ -118,11 +125,16 @@ fn main() {
     }
 }
 
-fn run(trial: bool) {
+fn run(first: &str) {
+    let (trial, shell) = (first == "--try", first == "--shell");
     let since = Instant::now();
     while !guard::alone() {
         // The other copy may be about to end. Then this one takes its place.
-        match win::call(win::Call::Show) {
+        if first == "--start" {
+            return;
+        }
+        // The shell needs the place, and does not ask for the settings.
+        match win::call(if shell { win::Call::Quit } else { win::Call::Show }) {
             Some(pid) if !guard::ended(pid, Duration::from_millis(1500)) => return,
             _ if since.elapsed() > Duration::from_secs(5) => return,
             _ => std::thread::sleep(Duration::from_millis(50)),
@@ -130,8 +142,13 @@ fn run(trial: bool) {
     }
     let var = |k: &str| std::env::var(k).ok();
     let screens = var("SMOOTH_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
-    let how = app::Run { trial, hands_off: var("SMOOTH_TEST").is_some(), screens };
-    if !trial {
+    let how = app::Run { trial, shell, hands_off: var("SMOOTH_TEST").is_some(), screens };
+    #[cfg(not(windows))]
+    if shell {
+        install::refresh();
+    }
+    // The shell is looked after by systemd.
+    if !trial && !shell {
         // A copy that did not end properly may have left the taskbar hidden.
         taskbar::give_back(PATIENCE);
         guard::start();
@@ -143,6 +160,22 @@ fn run(trial: bool) {
         before(p);
     }));
     match std::panic::catch_unwind(|| app::start(how)) {
+        #[cfg(not(windows))]
+        Ok(r) if shell => match r {
+            // Whoever started it starts it again.
+            Ok(()) if win::broken() => std::process::exit(1),
+            Ok(()) if !win::session_ends() => guard::hand_over(),
+            Ok(()) => {}
+            Err(e) => {
+                eprintln!("{}: {e}", smooth_core::APP);
+                std::process::exit(1);
+            }
+        },
+        #[cfg(not(windows))]
+        Err(_) if shell => {
+            smooth_platform::keys::restore();
+            std::process::exit(guard::PANIC as i32);
+        }
         #[cfg(not(windows))]
         Ok(Ok(())) if win::broken() => {
             // The compositor has crashed, or the session is over. The guard finds out which.
