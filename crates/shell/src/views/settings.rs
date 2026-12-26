@@ -209,7 +209,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
-            l.section("Windows");
+            l.section(if cfg!(windows) { "Windows" } else { "Plasma" });
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
@@ -332,6 +332,8 @@ fn rows(l: &mut List, p: Page) {
             if st.notes_denied {
                 l.button(tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"), tr("Open settings"), Act::Url("ms-settings:privacy-notifications".into()));
             }
+            // Plasma is quiet while the pill speaks.
+            #[cfg(windows)]
             l.button(tr("Windows shows its own banners too"), tr("You can switch them off there"), tr("Open settings"), Act::Url("ms-settings:notifications".into()));
         }
         Page::Keys => {
@@ -359,6 +361,9 @@ fn rows(l: &mut List, p: Page) {
                 ("Ctrl + ↵", tr("Open a result as administrator")),
                 ("Esc", tr("Close")),
             ] {
+                if cfg!(not(windows)) && k == "Ctrl + ↵" {
+                    continue;
+                }
                 if let Some(q) = l.row(t, "", 190.0) {
                     let w = l.ui.p.measure(k, 12.5, 600) + 20.0;
                     let r = rect(q.right() - w, q.cy() - 13.0, w, 26.0);
@@ -366,6 +371,7 @@ fn rows(l: &mut List, p: Page) {
                     l.ui.center(k, r, 12.5, 600, l.ui.c.dim);
                 }
             }
+            #[cfg(windows)]
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
         }
         Page::Ai => {
@@ -399,7 +405,7 @@ fn rows(l: &mut List, p: Page) {
                 let gone = s.clone();
                 l.button(&name, &sub, tr("Remove"), Act::Set(Rc::new(move |c| c.ai.sources.retain(|x| *x != gone))));
             }
-            l.field(tr("Something else"), tr("A JSON file or an https:// address"), Field::Limits, "C:\\…\\limits.json");
+            l.field(tr("Something else"), tr("A JSON file or an https:// address"), Field::Limits, if cfg!(windows) { "C:\\…\\limits.json" } else { "~/…/limits.json" });
             l.button(tr("Example of such a file"), tr("Any program or script can write one"), tr("Copy"), Act::Copy(EXAMPLE.into()));
             if !st.accounts.is_empty() {
                 l.section(tr("Accounts"));

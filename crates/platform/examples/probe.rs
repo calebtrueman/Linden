@@ -8,6 +8,7 @@ fn wait(ms: u64) {
     std::thread::sleep(std::time::Duration::from_millis(ms));
 }
 fn main() {
+    #[cfg(windows)]
     unsafe {
         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
     }
@@ -142,6 +143,44 @@ fn main() {
             "privacy" => {
                 privacy::watch(show("in use"));
                 wait(200);
+            }
+            // Takes the keys for a while, which can then be pressed.
+            #[cfg(not(windows))]
+            "keys" => {
+                use std::sync::atomic::Ordering::Relaxed;
+                for k in [&keys::WIN, &keys::ALT_TAB, &keys::VOLUME, &keys::CLIPS, &keys::NOTES] {
+                    k.store(true, Relaxed);
+                }
+                keys::start(show("key"));
+                wait(5000);
+                keys::stop();
+            }
+            #[cfg(not(windows))]
+            "menus" => {
+                let (tx, rx) = std::sync::mpsc::channel();
+                tray::start(std::sync::Arc::new(move |e| drop(tx.send(e))));
+                wait(1000);
+                if let Some(tray::Event::Icons(v)) = rx.try_iter().last() {
+                    v.iter().for_each(|i| println!("{}: {:#?}", i.tip, tray::menu(i)));
+                }
+                tray::stop();
+            }
+            #[cfg(not(windows))]
+            "copy" => {
+                clipboard::watch(show("changed"));
+                println!("{}", clipboard::write(7, &clipboard::Clip::Text("Smooth żółw".into())));
+                wait(800);
+                println!("owner {} from {:?}: {:?}", clipboard::owner(), clipboard::owner_program(), clipboard::read(0));
+            }
+            // Keys as the kernel numbers them: PRESS=56,15 is Alt+Tab.
+            #[cfg(not(windows))]
+            "press" => {
+                desk::desk();
+                let v: Vec<u32> = std::env::var("PRESS").unwrap_or_default().split(',').filter_map(|k| k.parse().ok()).collect();
+                let all: Vec<(u32, bool)> = v.iter().map(|k| (*k, true)).chain(v.iter().rev().map(|k| (*k, false))).collect();
+                wait(300);
+                println!("{}", desk::press(&all));
+                wait(300);
             }
             _ => println!("unknown"),
         }

@@ -49,8 +49,8 @@ pub fn place(st: &State, id: &str) -> Option<(char, &'static str, Act)> {
     let a = st.app(id);
     let act = match a {
         // A pinned program goes by its path.
-        None if id.contains(":\\") => Act::Reveal(id.into()),
-        Some(a) if a.target.contains(":\\") => Act::Reveal(a.target.clone()),
+        None if smooth_platform::util::is_path(id) => Act::Reveal(id.into()),
+        Some(a) if smooth_platform::util::is_path(&a.target) => Act::Reveal(a.target.clone()),
         Some(a) if !a.place.is_empty() => Act::Url(a.place.clone()),
         _ => return None,
     };
@@ -59,7 +59,7 @@ pub fn place(st: &State, id: &str) -> Option<(char, &'static str, Act)> {
 /// What else can be done with an app: to run it, to have it at hand, to be rid of it.
 pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
     let mut run = vec![];
-    if !id.starts_with("steam:") {
+    if cfg!(windows) && !id.starts_with("steam:") {
         run.push((g::SHIELD, tr("Run as administrator"), Act::Admin(id.into())));
     }
     run.extend(place(st, id));
@@ -143,6 +143,10 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
     }
     for (name, url, glyph) in PAGES {
+        // Pages only Windows has.
+        if cfg!(not(windows)) && url.starts_with("windowsdefender:") {
+            continue;
+        }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
             v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));
         }
@@ -217,13 +221,14 @@ mod tests {
         let what = |st: &State, id: &str| with_app(st, id).concat().iter().map(|m| m.1).collect::<Vec<_>>();
         let (at, off) = ("Open file location", "Uninstall…");
         assert!(![at, off].iter().any(|t| what(&st, "notepad").contains(t)));
-        (st.apps[0].target, st.apps[0].remove) = (r"C:\Notes\n.exe".into(), Remove::Entry(Default::default()));
+        let path = |p: &str| if cfg!(windows) { format!("C:{}", p.replace('/', "\\")) } else { p.to_string() };
+        (st.apps[0].target, st.apps[0].remove) = (path("/Notes/n.exe"), Remove::Entry(Default::default()));
         assert!([at, off].iter().all(|t| what(&st, "notepad").contains(t)));
         // Nothing goes without a question.
         assert!(with_app(&st, "notepad")[2].iter().all(|m| matches!(&m.2, Act::Open(What::Menu(Menu::Uninstall(id))) if id == "notepad")));
-        (st.apps[1].id, st.apps[1].place) = ("Notion_x!App".into(), r"C:\Apps\Notion".into());
+        (st.apps[1].id, st.apps[1].place) = ("Notion_x!App".into(), path("/Apps/Notion"));
         assert!([at, "App settings"].iter().all(|t| what(&st, "Notion_x!App").contains(t)));
-        assert!(what(&st, r"D:\tool.exe").contains(&at));
+        assert!(what(&st, &path("/tool.exe")).contains(&at));
     }
     /// Reads the sources, so that no text of the interface is forgotten.
     #[test]

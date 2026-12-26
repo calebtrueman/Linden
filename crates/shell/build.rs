@@ -1,6 +1,9 @@
 //! Gives the program its icon, its manifest and what Explorer says about it.
 fn main() {
     println!("cargo:rerun-if-changed=res");
+    if std::env::var_os("CARGO_CFG_WINDOWS").is_none() {
+        return;
+    }
     let mut r = winresource::WindowsResource::new();
     r.set_icon("res/smooth.ico")
         .set_manifest_file("res/smooth.manifest")

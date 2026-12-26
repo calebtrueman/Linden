@@ -385,7 +385,7 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Act::Claude(to) => {
-                let done = if to == Claude::Code { crate::install::claude_setup() } else { crate::install::claude_undo() };
+                let done = if to == Claude::Code { crate::claude::claude_setup() } else { crate::claude::claude_undo() };
                 match &done {
                     Ok(()) if to == Claude::Code => self.say("Claude Code", tr("Connected. The limits appear after its next answer.")),
                     Ok(()) => {}
@@ -395,7 +395,7 @@ impl App {
                     self.set(|c| c.ai.claude = to != Claude::Off);
                 }
                 self.after(Tick::Limits, 0);
-                self.st.claude_ready = crate::install::claude_ready();
+                self.st.claude_ready = crate::claude::claude_ready();
                 self.dirty |= topic::VIEW | topic::LIMITS;
             }
             Act::LookForUpdate => self.look_for_update(),
@@ -411,6 +411,17 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
+            #[cfg(not(windows))]
+            Act::Choose(key, id) => {
+                self.expect();
+                self.close(false);
+                if let Some(t) = self.st.tray.iter().find(|t| t.pin_key == key) {
+                    tray::choose(t, id);
+                }
+            }
+            #[cfg(not(windows))]
+            Act::RestartExplorer => util::thread("plasma", taskbar::restart_plasma),
+            #[cfg(windows)]
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();
                 pids.dedup();
@@ -494,6 +505,20 @@ impl App {
         self.dirty |= topic::NOTES;
     }
     fn tray_icon(&mut self, i: usize, at: At, c: tray::Click) {
+        #[cfg(not(windows))]
+        if let Some(t) = self.st.tray.get(i).filter(|t| tray::opens_menu(t, c)).cloned() {
+            let link = self.link.clone();
+            let place = (at.monitor, at.x, at.y);
+            return util::thread("tray menu", move || {
+                let v = tray::menu(&t);
+                if v.is_empty() {
+                    // Perhaps it has a window of its own for this.
+                    tray::click(&t, c, 0, 0, RECT::default());
+                } else {
+                    link.send(jobs::Msg::TrayMenu(t.pin_key.clone(), v, place));
+                }
+            });
+        }
         // Keyboard users can have their pointer on an entirely different monitor.
         if let (Some(t), Some(screen)) = (self.st.tray.get(i).cloned(), self.screen(at.monitor)) {
             let point = |x: f32, y: f32| (screen.m.x + (x * screen.scale).round() as i32, screen.m.y + (y * screen.scale).round() as i32);

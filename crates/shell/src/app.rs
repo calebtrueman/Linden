@@ -31,7 +31,6 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
-use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -252,6 +251,8 @@ impl App {
         win::register()?;
         let host = win::host()?;
         let (link, rx) = Link::new(host);
+        #[cfg(not(windows))]
+        smooth_compose::painter::set_system_family(&util::font());
         let gfx = Gfx::new()?;
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
@@ -261,7 +262,7 @@ impl App {
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
-        st.claude_ready = crate::install::claude_ready();
+        st.claude_ready = crate::claude::claude_ready();
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
@@ -388,29 +389,7 @@ impl App {
     pub fn main_loop(&mut self) {
         while !self.quit {
             let next = self.settle();
-            // The compositor sends what was changed from inside `GetMessageW`. Waiting in any
-            // other way, however similar, leaves its changes lying around until something else happens.
-            unsafe {
-                let mut m = MSG::default();
-                let due = next.is_some_and(|t| t <= Instant::now());
-                if !due {
-                    let ms = next.map_or(60_000, |t| t.saturating_duration_since(Instant::now()).as_millis().min(60_000) as u32 + 1);
-                    SetTimer(Some(util::hwnd(self.host)), 1, ms, None);
-                    if !GetMessageW(&mut m, None, 0, 0).as_bool() {
-                        self.quit = true;
-                    }
-                    // Without this the key that wakes us up types nothing.
-                    let _ = TranslateMessage(&m);
-                    DispatchMessageW(&m);
-                }
-                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
-                    if m.message == WM_QUIT {
-                        self.quit = true;
-                    }
-                    let _ = TranslateMessage(&m);
-                    DispatchMessageW(&m);
-                }
-            }
+            self.quit |= win::wait(self.host, next);
             while let Some(e) = win::next() {
                 self.event(e);
             }
@@ -1075,6 +1054,11 @@ impl App {
                 self.mend_pins();
                 self.windows();
             }
+            #[cfg(not(windows))]
+            Msg::TrayMenu(key, items, at) => {
+                self.st.tray_menu = (key.clone(), items);
+                self.open_menu(What::Menu(Menu::Program(key, vec![])), at.0, at.1, at.2);
+            }
             Msg::Name(exe, name) => {
                 st.names.insert(exe, name);
                 self.dirty |= topic::APPS | topic::STATS;
@@ -1149,9 +1133,10 @@ impl App {
             }
             Msg::Wallpaper(small, accent, blurred) => {
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
+                let had = !self.walls.is_empty();
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                 let accent = accent.unwrap_or(smooth_core::color::rgb(0x7aa2f7));
-                let glass = !self.walls.is_empty();
+                let glass = had || !self.walls.is_empty();
                 if accent != st.accent || glass {
                     st.accent = accent;
                     self.look();
@@ -1315,6 +1300,8 @@ impl App {
         let alt_tab = !self.run.trial && g.alt_tab;
         keys::ALT_TAB.store(alt_tab, Relaxed);
         keys::VOLUME.store(on && g.media_keys, Relaxed);
+        #[cfg(not(windows))]
+        notify::INSTEAD.store(!self.run.trial && self.st.cfg.home.notifications && self.st.cfg.alerts.in_pill && !self.game, Relaxed);
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
@@ -1417,12 +1404,12 @@ impl App {
         }
         let tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &pairs, &st.cfg.bar.hidden_apps);
         for id in owner.values() {
-            if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
+            if util::is_path(id) && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
                 st.names.insert(id.clone(), util::file_stem(id));
                 jobs::describe(&self.link, id.clone());
             }
         }
-        for t in smooth_core::tasks::opened(&st.tasks, &tasks).filter(|t| t.id.contains(":\\") && st.icons.borrow().contains_key(&t.id)) {
+        for t in smooth_core::tasks::opened(&st.tasks, &tasks).filter(|t| util::is_path(&t.id) && st.icons.borrow().contains_key(&t.id)) {
             // Its picture was looked for while there was no window to ask.
             self.to.loader.load(t.id.clone(), t.windows.first().copied());
         }
@@ -1463,7 +1450,7 @@ impl App {
         }
         let front_is_game = !covered.is_empty() && {
             let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
-            let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
+            let known = exe.replace('\\', "/").contains("/steamapps/common/") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
             wins::fullscreen(front).is_some() && known || wins::game_running()
         };
         let front_is_shell_overlay = self.game && !front_is_game && wins::shell_overlay(front);
@@ -1666,7 +1653,9 @@ impl App {
         self.dirty |= topic::VIEW;
         // A game can keep recentering the pointer until it loses foreground focus.
         let switcher = what == What::Switcher;
-        if !self.run.hands_off && (!switcher || self.game || wins::fullscreen(wins::foreground()).is_some() || win::cursor_confined()) {
+        // Only who has the keyboard hears that Alt is let go of. Windows tells everybody.
+        let hears = cfg!(windows);
+        if !self.run.hands_off && (!switcher || !hears || self.game || wins::fullscreen(wins::foreground()).is_some() || win::cursor_confined()) {
             if let Some(h) = self.screen(monitor).map(|s| s.input) {
                 let front = wins::foreground();
                 if front != h {
@@ -1740,7 +1729,7 @@ impl App {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
-                self.st.claude_ready = crate::install::claude_ready();
+                self.st.claude_ready = crate::claude::claude_ready();
             }
             _ => {}
         }
@@ -2093,9 +2082,7 @@ impl App {
 
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
-        unsafe {
-            let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
-        }
+        win::chime();
         let len = smooth_core::i18n::exact(t.total);
         self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);
         self.dirty |= topic::TIMER;
@@ -2252,7 +2239,10 @@ pub fn start(run: Run) -> Result<()> {
     let _queue =
         unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
     // For dragging things onto the bar.
-    unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
+    #[cfg(windows)]
+    unsafe {
+        windows::Win32::System::Ole::OleInitialize(None)?
+    };
     App::new(run)?.main_loop();
     Ok(())
 }

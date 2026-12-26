@@ -1130,6 +1130,11 @@ impl App {
         }
     }
     pub fn open_switcher(&mut self) {
+        // Without the keyboard nobody has heard that Alt was let go of.
+        #[cfg(not(windows))]
+        if keys::SWITCHING.load(Relaxed) && !keys::busy() {
+            return self.key(keys::Key::SwitchDone);
+        }
         if keys::SWITCHING.load(Relaxed) && !self.switch_all.is_empty() {
             self.open(What::Switcher, Some(self.here()), None);
         }
@@ -1176,8 +1181,7 @@ impl App {
             }
             VK_BACK => self.st.drafts.entry(Field::Filter).or_default().delete(Move::Left),
             _ => {
-                let c = unsafe { char::from_u32(MapVirtualKeyW(k.0 as u32, MAPVK_VK_TO_CHAR) & 0xffff) };
-                let Some(c) = c.filter(|c| c.is_alphanumeric() || *c == ' ') else { return };
+                let Some(c) = win::letter(k).filter(|c| c.is_alphanumeric() || *c == ' ') else { return };
                 self.st.drafts.entry(Field::Filter).or_default().insert(&c.to_lowercase().to_string());
             }
         }

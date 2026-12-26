@@ -12,7 +12,8 @@ const PAD: f32 = 16.0;
 const TRAY_COLS: usize = 8;
 
 fn tray(st: &State) -> Vec<usize> {
-    st.tray.iter().enumerate().filter(|(_, i)| i.available()).map(|(i, _)| i).collect()
+    // Plasma keeps the quiet ones where they can be found.
+    st.tray.iter().enumerate().filter(|(_, i)| i.available() || cfg!(not(windows)) && i.image.is_some()).map(|(i, _)| i).collect()
 }
 
 fn tray_label(st: &State, i: usize) -> String {
@@ -245,7 +246,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
 fn shortcuts(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let focus = st.timer.as_ref().is_some_and(|t| t.focus);
-    let tiles: [(char, &str, Option<bool>, Act); 8] = [
+    let tiles: Vec<(char, &str, Option<bool>, Act)> = vec![
         (g::BELL, tr("Quiet"), Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
         (g::FOCUS, tr("Focus"), Some(focus), if focus { Act::TimerStop } else { Act::Focus }),
         (g::BRUSH, if c.dark { tr("Dark") } else { tr("Light") }, Some(c.dark), {
@@ -255,6 +256,10 @@ fn shortcuts(ui: &mut Ui, mut a: Rect) {
         (g::PICTURE, tr("Screenshot"), None, Act::Url("ms-screenclip:".into())),
         (g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
         (g::NIGHT, tr("Night light"), None, Act::Url("ms-settings:nightlight".into())),
+        // Plasma has nothing to send the screen to a television with.
+        #[cfg(not(windows))]
+        (g::SCREEN, tr("Display"), None, Act::Url("ms-settings:display".into())),
+        #[cfg(windows)]
         (g::CAST, tr("Cast"), None, Act::Url("ms-settings-connectabledevices:devicediscovery".into())),
         (g::ACCESS, tr("Accessibility"), None, Act::Url("ms-settings:easeofaccess".into())),
     ];

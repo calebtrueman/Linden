@@ -128,6 +128,8 @@ Visual Studio C++ build tools, and run `cargo build --release`; the program is t
 
 Needs Windows 11 on x64. So far it has run on one build of Windows, 26300.
 
+**On Fedora** with KDE Plasma, Smooth is a package: see [docs/FEDORA.md](docs/FEDORA.md).
+
 **Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
 it. Smooth is back within a second or two, with the timer still running. If the new version does not start, the old one takes its place
 again. Nothing is installed without that click, and *Settings → About* has a switch to stop looking.
@@ -201,6 +203,7 @@ may be left out. For several accounts, give a list of these, or `{"accounts": [.
 | [`crates/motion`](crates/motion) | springs that can be interrupted at any moment |
 | [`crates/shapes`](crates/shapes) | colours, palettes from a wallpaper, rectangles |
 | [`crates/compose`](crates/compose) | glass, shadows, text and springs on the Windows compositor |
+| [`crates/scene`](crates/scene) | what stands in for that compositor on Linux |
 | [`crates/core`](crates/core) | everything decided without asking Windows; fully unit-tested |
 | [`crates/platform`](crates/platform) | windows, sound, media, notifications, network, taskbar |
 | [`crates/shell`](crates/shell) | the program |

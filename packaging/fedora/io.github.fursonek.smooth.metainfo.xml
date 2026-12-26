@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.fursonek.smooth</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Smooth</name>
+  <summary>A floating bar, launcher and quick settings for KDE Plasma</summary>
+  <description>
+    <p>Smooth takes the place of the panel, the application launcher, Alt+Tab and the quick settings of KDE Plasma. It is a floating bar of glass islands, with one pill in the middle that grows into whatever you need: music, search, notes, a timer.</p>
+    <p>The panel comes back as soon as Smooth ends, whatever the reason.</p>
+  </description>
+  <launchable type="desktop-id">io.github.fursonek.smooth.desktop</launchable>
+  <url type="homepage">https://github.com/fursonek/smooth</url>
+  <url type="bugtracker">https://github.com/fursonek/smooth/issues</url>
+  <developer id="io.github.fursonek"><name>Smooth contributors</name></developer>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="@VERSION@" date="@DATE@"/></releases>
+</component>

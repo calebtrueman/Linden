@@ -10,15 +10,13 @@ use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_core::usage::{self, Plan};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
-use smooth_platform::util::{data_dir, hwnd, thread, to_local};
+use smooth_platform::util::{data_dir, thread, to_local};
 use smooth_platform::Post;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 /// Everything that arrives from other threads.
 pub enum Msg {
@@ -33,10 +31,14 @@ pub enum Msg {
     InUse(os::privacy::InUse),
     Notes(os::notify::Event),
     Tray(os::tray::Event),
+    /// The menu of a program, and where it was asked for: screen and place.
+    #[cfg(not(windows))]
+    TrayMenu(String, Vec<os::tray::Item>, (isize, f32, f32)),
     Windows(os::wins::Change),
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     Copied(Copied),
     /// The pointer moves with something dragged out of the stash.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Dragged,
     /// It has been let go; `true` when somebody took it.
     Taken(bool),
@@ -58,6 +60,7 @@ pub enum Msg {
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Fetched(f32),
     /// It is in place, or what went wrong.
     Updated(Result<(), String>),
@@ -87,9 +90,7 @@ impl Link {
         let _ = self.tx.send(m);
         // One wake-up is enough for any number of messages.
         if !self.woken.swap(true, SeqCst) {
-            unsafe {
-                let _ = PostMessageW(Some(hwnd(self.host)), crate::win::WAKE, WPARAM(0), LPARAM(0));
-            }
+            crate::win::wake(self.host);
         }
     }
     /// Call before reading the messages.
@@ -468,9 +469,14 @@ type Dated = (std::time::SystemTime, PathBuf);
 /// In the folder of the Claude app: there is one for each edition of it.
 fn claude_app_file() -> Option<Dated> {
     const NAME: &str = "plan-usage-history.json";
-    let dir = |v: &str| std::env::var_os(v).map(PathBuf::from);
-    let editions = std::fs::read_dir(dir("LOCALAPPDATA")?.join("Claude-Data")).into_iter().flatten().flatten().map(|e| e.path());
-    let files = editions.chain(dir("APPDATA").map(|d| d.join("Claude"))).map(|d| d.join(NAME));
+    #[cfg(windows)]
+    let files = {
+        let dir = |v: &str| std::env::var_os(v).map(PathBuf::from);
+        let editions = std::fs::read_dir(dir("LOCALAPPDATA")?.join("Claude-Data")).into_iter().flatten().flatten().map(|e| e.path());
+        editions.chain(dir("APPDATA").map(|d| d.join("Claude"))).map(|d| d.join(NAME))
+    };
+    #[cfg(not(windows))]
+    let files = [os::util::config_home().join("Claude").join(NAME)].into_iter();
     files.filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f))).max_by_key(|f| f.0)
 }
 fn claude_app(f: Dated) -> Option<Plan> {
@@ -484,7 +490,7 @@ fn claude_app(f: Dated) -> Option<Plan> {
     usage::claude_app(&kept.as_ref()?.1, os::util::now())
 }
 fn codex_home() -> Option<PathBuf> {
-    std::env::var_os("CODEX_HOME").filter(|p| !p.is_empty()).map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".codex")))
+    std::env::var_os("CODEX_HOME").filter(|p| !p.is_empty()).map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?).join(".codex")))
 }
 fn codex(root: PathBuf, since: Option<i64>) -> Option<Plan> {
     use std::io::{Read, Seek, SeekFrom};

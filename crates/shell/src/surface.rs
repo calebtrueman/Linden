@@ -641,6 +641,7 @@ impl Page {
         })
     }
     /// Whether something in the scrolled part can be seen.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn in_view(&self, r: Rect) -> bool {
         self.body.as_ref().is_none_or(|b| r.bottom() > b.area.y + 2.0 && r.y < b.area.bottom() - 2.0)
     }

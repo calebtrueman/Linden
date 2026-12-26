@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Smooth
+GenericName=Desktop Shell
+Comment=A calm bar, launcher and quick settings for KDE Plasma
+Exec=/usr/bin/smooth
+TryExec=/usr/bin/smooth
+Icon=io.github.fursonek.smooth
+Terminal=false
+Categories=Qt;KDE;Utility;
+Keywords=taskbar;panel;dock;launcher;start;
+OnlyShowIn=KDE;
+StartupNotify=false
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management,org_kde_plasma_virtual_desktop_management,org_kde_kwin_fake_input,org_kde_kwin_keystate,org_kde_plasma_activation_feedback,ext_data_control_manager_v1,zwlr_layer_shell_v1
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

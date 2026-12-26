@@ -1,0 +1,683 @@
+//! A small vocabulary for drawing interface: rounded boxes, text, icons, rings, charts.
+//! All coordinates are device-independent pixels.
+use cosmic_text as ct;
+use smooth_scene::{dim, over, IRect, Round};
+use smooth_shapes::color::Color;
+use smooth_shapes::{rect, Rect};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Mutex;
+use tiny_skia as sk;
+
+/// The few icons there are, under the numbers they have on Windows. See `res/icons.py`.
+const ICONS: &[u8] = include_bytes!("../../res/icons.ttf");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum Align {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextStyle {
+    pub size: f32,
+    pub weight: u16,
+    pub align: Align,
+    pub color: Color,
+    /// Break into lines instead of ending with an ellipsis.
+    pub wrap: bool,
+}
+
+static SYSTEM: Mutex<String> = Mutex::new(String::new());
+/// The typeface that the desktop uses, for when the user chose none.
+pub fn set_system_family(name: &str) {
+    if let Ok(mut s) = SYSTEM.lock() {
+        *s = name.into();
+    }
+}
+
+/// Fonts; the same for every device.
+pub struct Shared {
+    fonts: RefCell<Fonts>,
+    family: RefCell<String>,
+    /// The language of the texts. It decides which typeface stands in for signs that the chosen one does not have.
+    locale: RefCell<String>,
+    widths: RefCell<Widths>,
+    /// Texts that did not fit where they were drawn, once somebody asked for them.
+    cut: RefCell<Option<std::collections::BTreeSet<String>>>,
+}
+struct Fonts {
+    system: ct::FontSystem,
+    glyphs: ct::SwashCache,
+    drawn: usize,
+}
+
+/// The size of a line of text, by its text, size and weight.
+type Widths = HashMap<(String, u32, u16), (f32, f32)>;
+
+/// How high a line is, in sizes of its letters.
+const LINE: f32 = 1.34;
+
+fn system(locale: &str) -> ct::FontSystem {
+    let mut db = ct::fontdb::Database::new();
+    db.load_system_fonts();
+    ct::FontSystem::new_with_locale_and_db(if locale.is_empty() { "en-US".into() } else { locale.into() }, db)
+}
+
+impl Shared {
+    pub(crate) fn new() -> Self {
+        let s = Self {
+            fonts: RefCell::new(Fonts { system: system(""), glyphs: ct::SwashCache::new(), drawn: 0 }),
+            family: Default::default(),
+            locale: Default::default(),
+            widths: Default::default(),
+            cut: Default::default(),
+        };
+        s.set_family("");
+        s
+    }
+    /// Empty name: the system's own typeface.
+    pub fn set_family(&self, name: &str) {
+        let own = SYSTEM.lock().map(|s| s.clone()).unwrap_or_default();
+        let known = [name, &own, "Noto Sans", "Adwaita Sans", "Red Hat Text", "DejaVu Sans"].into_iter().find(|n| !n.is_empty() && self.has_family(n));
+        *self.family.borrow_mut() = known.unwrap_or("sans-serif").into();
+        self.widths.borrow_mut().clear();
+    }
+    /// Texts that were drawn since the last call and had to be cut. Nothing is collected before the first one.
+    pub fn cut(&self) -> Vec<String> {
+        self.cut.replace(Some(Default::default())).into_iter().flatten().collect()
+    }
+    /// A tag such as `ja-JP`.
+    pub fn set_locale(&self, tag: &str) {
+        if *self.locale.borrow() != tag {
+            *self.locale.borrow_mut() = tag.into();
+            let mut f = self.fonts.borrow_mut();
+            let old = std::mem::replace(&mut f.system, ct::FontSystem::new_with_locale_and_db("en".into(), Default::default()));
+            // Reading all fonts again takes longer than handing them over.
+            f.system = ct::FontSystem::new_with_locale_and_db(tag.into(), old.into_locale_and_db().1);
+            self.widths.borrow_mut().clear();
+        }
+    }
+    pub fn has_family(&self, name: &str) -> bool {
+        self.fonts.borrow().system.db().faces().any(|f| f.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
+    }
+    pub(crate) fn trim(&self) {
+        let mut f = self.fonts.borrow_mut();
+        f.glyphs = ct::SwashCache::new();
+        f.drawn = 0;
+        self.widths.borrow_mut().clear();
+    }
+    /// Lines of text; with a room, broken or cut to fit it.
+    fn layout(&self, f: &mut ct::FontSystem, text: &str, size: f32, weight: u16, wrap: bool, room: Option<(f32, f32)>) -> ct::Buffer {
+        let mut b = ct::Buffer::new_empty(ct::Metrics::new(size, (size * LINE).round().max(1.0)));
+        b.set_wrap(if wrap { ct::Wrap::WordOrGlyph } else { ct::Wrap::None });
+        if let Some((w, h)) = room {
+            b.set_size(Some(w), None);
+            if h.is_finite() {
+                b.set_ellipsize(ct::Ellipsize::End(ct::EllipsizeHeightLimit::Height(h.max(size * LINE))));
+            }
+        }
+        // Figures of equal width, so clocks and percentages do not wobble.
+        let mut features = ct::FontFeatures::new();
+        features.enable(ct::FeatureTag::new(b"tnum"));
+        let family = self.family.borrow();
+        let attrs = ct::Attrs::new().family(ct::Family::Name(&family)).weight(ct::Weight(weight)).font_features(features);
+        b.set_text(text, &attrs, ct::Shaping::Advanced, None);
+        b.shape_until_scroll(f, false);
+        b
+    }
+    /// Width and height of one line, or of a wrapped paragraph.
+    pub fn measure(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> (f32, f32) {
+        let key = (text.to_string(), (size * 100.0) as u32, weight);
+        if let Some(m) = self.widths.borrow().get(&key).filter(|_| wrap.is_none()) {
+            return *m;
+        }
+        let b = self.layout(&mut self.fonts.borrow_mut().system, text, size, weight, wrap.is_some(), wrap.map(|w| (w, f32::INFINITY)));
+        let out = extent(&b);
+        if wrap.is_none() {
+            let mut w = self.widths.borrow_mut();
+            if w.len() > 2000 {
+                w.clear();
+            }
+            w.insert(key, out);
+        }
+        out
+    }
+    /// Which character is at `x`.
+    pub fn char_at(&self, text: &str, size: f32, weight: u16, x: f32) -> usize {
+        let b = self.layout(&mut self.fonts.borrow_mut().system, text, size, weight, false, None);
+        let at = b.hit(x, 1.0).map_or(0, |c| c.index);
+        text.char_indices().take_while(|(i, _)| *i < at).count()
+    }
+}
+fn extent(b: &ct::Buffer) -> (f32, f32) {
+    b.layout_runs().fold((0.0, 0.0), |(w, h): (f32, f32), r| (w.max(r.glyphs.iter().map(|g| g.x + g.w).fold(r.line_w, f32::max)), h + r.line_height))
+}
+
+/// An image in main memory.
+pub struct Bitmap {
+    pub w: u32,
+    pub h: u32,
+    /// Premultiplied BGRA.
+    pub bgra: Vec<u8>,
+    /// As large as it was last drawn.
+    sized: RefCell<Option<Sized>>,
+}
+
+/// The size and the pixels.
+type Sized = (u32, u32, Rc<Vec<u32>>);
+
+impl Bitmap {
+    pub fn new(w: u32, h: u32, bgra: Vec<u8>) -> Rc<Bitmap> {
+        assert_eq!(bgra.len(), (w * h * 4) as usize);
+        Rc::new(Bitmap { w, h, bgra, sized: RefCell::new(None) })
+    }
+    /// Blue, green, red and opacity in one number for each pixel.
+    pub fn pixels(&self) -> Vec<u32> {
+        self.bgra.as_chunks().0.iter().map(|c| u32::from_le_bytes(*c)).collect()
+    }
+    fn at_size(&self, w: u32, h: u32) -> Rc<Vec<u32>> {
+        let mut kept = self.sized.borrow_mut();
+        match &*kept {
+            Some((a, b, d)) if (*a, *b) == (w, h) => d.clone(),
+            _ => {
+                let d = Rc::new(if (w, h) == (self.w, self.h) { self.pixels() } else { resize(&self.bgra, self.w, self.h, w, h) });
+                *kept = Some((w, h, d.clone()));
+                d
+            }
+        }
+    }
+}
+
+/// How much of which pixels goes into each of `to` pixels.
+fn weights(from: u32, to: u32) -> Vec<(usize, Vec<f32>)> {
+    let k = from as f32 / to as f32;
+    let wide = k.max(1.0);
+    // Catmull-Rom: sharp, and exact where nothing changes.
+    let cubic = |x: f32| {
+        let x = x.abs();
+        match x {
+            _ if x < 1.0 => 1.5 * x * x * x - 2.5 * x * x + 1.0,
+            _ if x < 2.0 => -0.5 * x * x * x + 2.5 * x * x - 4.0 * x + 2.0,
+            _ => 0.0,
+        }
+    };
+    let one = |i: u32| {
+        let c = (i as f32 + 0.5) * k - 0.5;
+        let (a, b) = ((c - 2.0 * wide).ceil().max(0.0) as usize, ((c + 2.0 * wide).floor() as usize).min(from as usize - 1));
+        let w: Vec<f32> = (a..=b).map(|j| cubic((j as f32 - c) / wide)).collect();
+        let sum: f32 = w.iter().sum();
+        (a, w.into_iter().map(|v| v / sum).collect())
+    };
+    (0..to).map(one).collect()
+}
+fn resize(d: &[u8], w: u32, h: u32, nw: u32, nh: u32) -> Vec<u32> {
+    if w == 0 || h == 0 {
+        return vec![0; (nw * nh) as usize];
+    }
+    let (across, down) = (weights(w, nw), weights(h, nh));
+    let mut mid = vec![[0f32; 4]; (nw * h) as usize];
+    for (row, out) in d.chunks_exact(w as usize * 4).zip(mid.chunks_exact_mut(nw as usize)) {
+        for ((from, ws), o) in across.iter().zip(out) {
+            for (p, k) in row[from * 4..].as_chunks::<4>().0.iter().zip(ws) {
+                (0..4).for_each(|i| o[i] += p[i] as f32 * k);
+            }
+        }
+    }
+    let mut out = Vec::with_capacity((nw * nh) as usize);
+    let mut sum = vec![[0f32; 4]; nw as usize];
+    for (from, ws) in &down {
+        sum.fill([0.0; 4]);
+        for (j, k) in ws.iter().enumerate() {
+            let row = &mid[(from + j) * nw as usize..][..nw as usize];
+            sum.iter_mut().zip(row).for_each(|(s, p)| (0..4).for_each(|i| s[i] += p[i] * k));
+        }
+        out.extend(sum.iter().map(|s| {
+            let a = s[3].clamp(0.0, 255.0);
+            let q = |v: f32| (v.clamp(0.0, a) + 0.5) as u32;
+            q(s[3]) << 24 | q(s[2]) << 16 | q(s[1]) << 8 | q(s[0])
+        }));
+    }
+    out
+}
+
+/// The pixels that painters draw on.
+pub(crate) struct Canvas<'a> {
+    px: RefCell<&'a mut [u32]>,
+    w: i32,
+    h: i32,
+}
+impl<'a> Canvas<'a> {
+    pub fn new(px: &'a mut [u32], (w, h): (u32, u32)) -> Self {
+        Canvas { px: RefCell::new(px), w: w as i32, h: h as i32 }
+    }
+}
+
+pub struct Painter<'a> {
+    canvas: &'a Canvas<'a>,
+    shared: &'a Shared,
+    /// Where it begins on the canvas, in pixels.
+    origin: (f32, f32),
+    pub scale: f32,
+    pub size: (f32, f32),
+    /// What can be seen of the area; anything outside is not worth drawing.
+    seen: Rect,
+    /// The same in pixels of the canvas.
+    limit: Cell<IRect>,
+    clips: Vec<(Rect, IRect)>,
+}
+
+fn pixel(c: Color) -> u32 {
+    let a = c.a.clamp(0.0, 1.0);
+    let q = |v: f32| (v.clamp(0.0, 1.0) * a * 255.0 + 0.5) as u32;
+    q(1.0) << 24 | q(c.r) << 16 | q(c.g) << 8 | q(c.b)
+}
+fn lines(stops: &[(f32, Color)], t: f32) -> u32 {
+    match stops.iter().position(|s| s.0 > t) {
+        None => stops.last().map_or(0, |s| pixel(s.1)),
+        Some(0) => pixel(stops[0].1),
+        Some(i) => {
+            let ((a, p), (b, q)) = (stops[i - 1], stops[i]);
+            let k = (t - a) / (b - a);
+            let m = |x: f32, y: f32| x + (y - x) * k;
+            pixel(Color { r: m(p.r, q.r), g: m(p.g, q.g), b: m(p.b, q.b), a: m(p.a, q.a) })
+        }
+    }
+}
+
+impl<'a> Painter<'a> {
+    pub(crate) fn new(canvas: &'a Canvas<'a>, shared: &'a Shared, origin: (f32, f32), scale: f32, size: (f32, f32)) -> Self {
+        Self { canvas, shared, origin, scale, size, seen: rect(0.0, 0.0, size.0, size.1), limit: Cell::new(IRect::new(0, 0, canvas.w, canvas.h)), clips: vec![] }
+    }
+    pub fn shared(&self) -> &'a Shared {
+        self.shared
+    }
+    pub fn area(&self) -> Rect {
+        rect(0.0, 0.0, self.size.0, self.size.1)
+    }
+    /// Whether any of `a` shows.
+    pub fn sees(&self, a: Rect) -> bool {
+        a.x < self.seen.right() && a.right() > self.seen.x && a.y < self.seen.bottom() && a.bottom() > self.seen.y
+    }
+    fn at(&self, x: f32, y: f32) -> (f32, f32) {
+        (self.origin.0 + x * self.scale, self.origin.1 + y * self.scale)
+    }
+    fn round(&self, a: Rect, radius: f32) -> Round {
+        let ((x0, y0), (x1, y1)) = (self.at(a.x, a.y), self.at(a.right(), a.bottom()));
+        Round { x0, y0, x1, y1, r: radius.min(a.w / 2.0).min(a.h / 2.0).max(0.0) * self.scale }
+    }
+    /// Fill a shape row by row. `color` gives the colours of a row that begins at `x`.
+    fn rows(&self, shape: Round, hole: Option<Round>, color: impl Fn(i32, i32, &mut [u32])) {
+        let b = shape.bounds().and(self.limit.get());
+        if b.empty() {
+            return;
+        }
+        let mut px = self.canvas.px.borrow_mut();
+        let mut line = vec![0; (b.x1 - b.x0) as usize];
+        for y in b.y0..b.y1 {
+            color(b.x0, y, &mut line);
+            shape.cut(&mut line, b.x0, y, false);
+            if let Some(h) = hole {
+                h.cut(&mut line, b.x0, y, true);
+            }
+            let at = (y * self.canvas.w + b.x0) as usize;
+            px[at..at + line.len()].iter_mut().zip(&line).for_each(|(d, s)| *d = over(*d, *s));
+        }
+    }
+    pub fn fill(&self, a: Rect, radius: f32, col: Color) {
+        if col.a <= 0.0 || a.w <= 0.0 || a.h <= 0.0 || !self.sees(a) {
+            return;
+        }
+        let p = pixel(col);
+        self.rows(self.round(a, radius), None, |_, _, l| l.fill(p));
+    }
+    pub fn fill_gradient(&self, a: Rect, radius: f32, stops: &[(f32, Color)], horizontal: bool) {
+        if a.w <= 0.0 || a.h <= 0.0 || !self.sees(a) {
+            return;
+        }
+        let r = self.round(a, radius);
+        self.rows(r, None, |x, y, l| {
+            if horizontal {
+                l.iter_mut().enumerate().for_each(|(i, p)| *p = lines(stops, ((x + i as i32) as f32 + 0.5 - r.x0) / (r.x1 - r.x0)));
+            } else {
+                l.fill(lines(stops, (y as f32 + 0.5 - r.y0) / (r.y1 - r.y0)));
+            }
+        });
+    }
+    pub fn stroke(&self, a: Rect, radius: f32, width: f32, col: Color) {
+        if a.w <= 0.0 || a.h <= 0.0 || !self.sees(a) {
+            return;
+        }
+        let (p, shape) = (pixel(col), self.round(a, radius));
+        let inner = shape.grow(-width * self.scale);
+        self.rows(shape, (inner.x1 > inner.x0 && inner.y1 > inner.y0).then_some(inner), |_, _, l| l.fill(p));
+    }
+    pub fn circle(&self, x: f32, y: f32, radius: f32, col: Color) {
+        self.fill(rect(x - radius, y - radius, radius * 2.0, radius * 2.0), radius, col);
+    }
+    /// Draw something of any shape: a path in pixels of the canvas, filled, or drawn as a round line.
+    fn path(&self, p: &sk::Path, line: Option<f32>, colors: sk::Shader) {
+        let b = p.bounds();
+        let w = line.unwrap_or(0.0);
+        let area = IRect::around(b.left() - w, b.top() - w, b.right() + w, b.bottom() + w).and(self.limit.get());
+        if area.empty() {
+            return;
+        }
+        let Some(mut m) = sk::Pixmap::new((area.x1 - area.x0) as u32, (area.y1 - area.y0) as u32) else { return };
+        let paint = sk::Paint { shader: colors, anti_alias: true, ..Default::default() };
+        let t = sk::Transform::from_translate(-area.x0 as f32, -area.y0 as f32);
+        match line {
+            Some(width) => m.stroke_path(p, &paint, &sk::Stroke { width, line_cap: sk::LineCap::Round, line_join: sk::LineJoin::Round, ..Default::default() }, t, None),
+            None => m.fill_path(p, &paint, sk::FillRule::Winding, t, None),
+        }
+        let mut px = self.canvas.px.borrow_mut();
+        for (y, row) in (area.y0..).zip(m.data().chunks_exact(m.width() as usize * 4)) {
+            let at = (y * self.canvas.w + area.x0) as usize;
+            for (d, s) in px[at..].iter_mut().zip(row.as_chunks().0) {
+                *d = over(*d, u32::from_le_bytes(*s));
+            }
+        }
+    }
+    /// Red and blue change places, so that what is painted has the order of the canvas.
+    fn ink(c: Color) -> sk::Color {
+        let q = |v: f32| v.clamp(0.0, 1.0);
+        sk::Color::from_rgba(q(c.b), q(c.g), q(c.r), q(c.a)).unwrap_or(sk::Color::TRANSPARENT)
+    }
+    /// An arc from twelve o'clock, clockwise; `from` and `to` in 0..=1.
+    #[allow(clippy::too_many_arguments)]
+    pub fn arc(&self, x: f32, y: f32, radius: f32, width: f32, from: f32, to: f32, col: Color) {
+        let len = (to - from).clamp(0.0, 1.0);
+        if len <= 0.002 {
+            return;
+        }
+        if len >= 0.999 {
+            let r = radius + width / 2.0;
+            return self.stroke(rect(x - r, y - r, r * 2.0, r * 2.0), r, width, col);
+        }
+        let ((cx, cy), r) = (self.at(x, y), radius * self.scale);
+        // Pieces short enough for a curve to be a circle.
+        let n = (len * 12.0).ceil() as usize;
+        let step = len / n as f32 * std::f32::consts::TAU;
+        let bend = 4.0 / 3.0 * (step / 4.0).tan() * r;
+        let mut p = sk::PathBuilder::new();
+        for i in 0..=n {
+            let (s, c) = (from * std::f32::consts::TAU + i as f32 * step).sin_cos();
+            let (px, py) = (cx + r * s, cy - r * c);
+            if i == 0 {
+                p.move_to(px, py);
+            } else {
+                let (s0, c0) = (from * std::f32::consts::TAU + (i - 1) as f32 * step).sin_cos();
+                p.cubic_to(cx + r * s0 + bend * c0, cy - r * c0 + bend * s0, px - bend * c, py - bend * s, px, py);
+            }
+        }
+        if let Some(p) = p.finish() {
+            self.path(&p, Some(width * self.scale), sk::Shader::SolidColor(Self::ink(col)));
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn ring(&self, x: f32, y: f32, radius: f32, width: f32, value: f32, col: Color, track: Color) {
+        self.arc(x, y, radius, width, 0.0, 1.0, track);
+        self.arc(x, y, radius, width, 0.0, value.clamp(0.0, 1.0), col);
+    }
+    /// A smooth line through `values` (0..=1, left to right), optionally with a soft fill below.
+    pub fn chart(&self, a: Rect, values: &[f32], width: f32, col: Color, fill: bool) {
+        if values.len() < 2 || !self.sees(a.inset(-width, -width)) {
+            return;
+        }
+        let step = a.w / (values.len() - 1) as f32;
+        let p = |i: usize| self.at(a.x + i as f32 * step, a.bottom() - values[i].clamp(0.0, 1.0) * a.h);
+        let curve = |s: &mut sk::PathBuilder| {
+            for i in 1..values.len() {
+                let (p0, p1) = (p(i - 1), p(i));
+                let mx = (p0.0 + p1.0) / 2.0;
+                s.cubic_to(mx, p0.1, mx, p1.1, p1.0, p1.1);
+            }
+        };
+        if fill {
+            let ((l, t), (r, b)) = (self.at(a.x, a.y), self.at(a.right(), a.bottom()));
+            let mut s = sk::PathBuilder::new();
+            s.move_to(l, b);
+            s.line_to(p(0).0, p(0).1);
+            curve(&mut s);
+            s.line_to(r, b);
+            s.close();
+            let stops = vec![sk::GradientStop::new(0.0, Self::ink(col.alpha(col.a * 0.35))), sk::GradientStop::new(1.0, Self::ink(col.alpha(0.0)))];
+            let g = sk::LinearGradient::new(sk::Point::from_xy(l, t), sk::Point::from_xy(l, b), stops, sk::SpreadMode::Pad, sk::Transform::identity());
+            if let (Some(p), Some(g)) = (s.finish(), g) {
+                self.path(&p, None, g);
+            }
+        }
+        let mut s = sk::PathBuilder::new();
+        s.move_to(p(0).0, p(0).1);
+        curve(&mut s);
+        if let Some(p) = s.finish() {
+            self.path(&p, Some(width * self.scale), sk::Shader::SolidColor(Self::ink(col)));
+        }
+    }
+    /// One line, vertically centred in `a`, ending with an ellipsis when it does not fit.
+    pub fn text(&self, s: &str, a: Rect, t: TextStyle) {
+        let sh = self.shared;
+        if let Some(cut) = sh.cut.borrow_mut().as_mut() {
+            let (w, h) = sh.measure(s, t.size, t.weight, t.wrap.then_some(a.w));
+            if a.w > 0.0 && if t.wrap { h > a.h + 0.5 } else { w > a.w + 0.5 } {
+                cut.insert(s.to_string());
+            }
+        }
+        if s.is_empty() || a.w <= 0.0 || t.color.a <= 0.0 || !self.sees(a) {
+            return;
+        }
+        let k = self.scale;
+        let (room, size) = ((a.w * k, a.h * k), t.size * k);
+        let mut fonts = sh.fonts.borrow_mut();
+        let mut b = sh.layout(&mut fonts.system, s, size, t.weight, t.wrap, t.wrap.then_some(room));
+        let (mut w, mut h) = extent(&b);
+        if !t.wrap && w > room.0 + 0.5 {
+            b = sh.layout(&mut fonts.system, s, size, t.weight, false, Some((room.0, size * LINE)));
+            (w, h) = extent(&b);
+        }
+        let (x, y) = self.at(a.x, a.y);
+        let top = if t.wrap { y } else { y + (room.1 - h) / 2.0 };
+        let _ = w;
+        let limit = self.limit.get().and(if t.wrap { IRect::around(x - size, y, x + room.0 + size, y + room.1 + size * 0.3) } else { IRect::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX) });
+        let ink = pixel(t.color);
+        let mut px = self.canvas.px.borrow_mut();
+        let Fonts { system, glyphs, drawn } = &mut *fonts;
+        // The pictures of letters are kept, but not for ever.
+        *drawn += s.len();
+        if *drawn > 60_000 {
+            (*glyphs, *drawn) = (ct::SwashCache::new(), 0);
+        }
+        let mut line = None;
+        for run in b.layout_runs() {
+            // The space at which a line was broken belongs to neither half.
+            let broken = line.replace(run.line_i) == Some(run.line_i) && !run.rtl;
+            let gap = run.glyphs.iter().find(|g| !run.text[g.start..g.end].trim().is_empty()).map_or(0.0, |g| if broken { g.x } else { 0.0 });
+            let left = match t.align {
+                Align::Left => 0.0,
+                Align::Center => (room.0 - run.line_w + gap) / 2.0,
+                Align::Right => room.0 - run.line_w + gap,
+            } - gap;
+            let base = (top + run.line_y).round();
+            for g in run.glyphs {
+                let p = g.physical((x + left, base), 1.0);
+                if let Some(i) = glyphs.get_image(system, p.cache_key) {
+                    blit(&mut px, self.canvas.w, limit, i, (p.x, p.y), ink);
+                }
+            }
+        }
+    }
+    pub fn measure(&self, s: &str, size: f32, weight: u16) -> f32 {
+        self.shared.measure(s, size, weight, None).0
+    }
+    /// How high the text gets when it is broken into lines of this width.
+    pub fn height(&self, s: &str, size: f32, weight: u16, w: f32) -> f32 {
+        self.shared.measure(s, size, weight, Some(w)).1
+    }
+    /// A glyph from the system icon font, centred in `a`.
+    pub fn icon(&self, glyph: char, a: Rect, size: f32, col: Color) {
+        if !self.sees(a) || col.a <= 0.0 {
+            return;
+        }
+        thread_local!(static FACE: Option<ttf_parser::Face<'static>> = ttf_parser::Face::parse(ICONS, 0).ok());
+        struct Pen(sk::PathBuilder, f32, f32, f32);
+        impl ttf_parser::OutlineBuilder for Pen {
+            fn move_to(&mut self, x: f32, y: f32) {
+                self.0.move_to(self.1 + x * self.3, self.2 - y * self.3);
+            }
+            fn line_to(&mut self, x: f32, y: f32) {
+                self.0.line_to(self.1 + x * self.3, self.2 - y * self.3);
+            }
+            fn quad_to(&mut self, a: f32, b: f32, x: f32, y: f32) {
+                self.0.quad_to(self.1 + a * self.3, self.2 - b * self.3, self.1 + x * self.3, self.2 - y * self.3);
+            }
+            fn curve_to(&mut self, a: f32, b: f32, c: f32, d: f32, x: f32, y: f32) {
+                self.0.cubic_to(self.1 + a * self.3, self.2 - b * self.3, self.1 + c * self.3, self.2 - d * self.3, self.1 + x * self.3, self.2 - y * self.3);
+            }
+            fn close(&mut self) {
+                self.0.close();
+            }
+        }
+        FACE.with(|f| {
+            let Some((f, id)) = f.as_ref().and_then(|f| Some((f, f.glyph_index(glyph)?))) else { return };
+            let ((cx, cy), k) = (self.at(a.cx(), a.cy()), size * self.scale);
+            let mut pen = Pen(sk::PathBuilder::new(), (cx - k / 2.0).round(), (cy - k / 2.0).round() + k, k / f.units_per_em() as f32);
+            f.outline_glyph(id, &mut pen);
+            if let Some(p) = pen.0.finish() {
+                self.path(&p, None, sk::Shader::SolidColor(Self::ink(col)));
+            }
+        });
+    }
+    fn picture(&self, b: &Bitmap, k: f32, shape: Round, opacity: f32) {
+        let (w, h) = ((b.w as f32 * k).round().max(1.0), (b.h as f32 * k).round().max(1.0));
+        if w * h > 8e7 {
+            return;
+        }
+        let d = b.at_size(w as u32, h as u32);
+        let (x0, y0) = (((shape.x0 + shape.x1 - w) / 2.0).round() as i32, ((shape.y0 + shape.y1 - h) / 2.0).round() as i32);
+        let (w, h, dimmed) = (w as i32, h as i32, (opacity.clamp(0.0, 1.0) * 256.0) as u32);
+        self.rows(shape, None, |x, y, l| {
+            let row = &d[((y - y0).clamp(0, h - 1) * w) as usize..][..w as usize];
+            l.iter_mut().enumerate().for_each(|(i, p)| *p = dim(row[(x + i as i32 - x0).clamp(0, w - 1) as usize], dimmed));
+        });
+    }
+    /// The image covering `a` (cropped, never stretched), with rounded corners.
+    pub fn image(&self, b: &Bitmap, a: Rect, radius: f32, opacity: f32) {
+        if self.sees(a) && b.w > 0 && b.h > 0 {
+            self.picture(b, (a.w / b.w as f32).max(a.h / b.h as f32) * self.scale, self.round(a, radius), opacity);
+        }
+    }
+    /// The whole image inside `a`, keeping its shape.
+    pub fn image_fit(&self, b: &Bitmap, a: Rect, opacity: f32) {
+        if self.sees(a) && b.w > 0 && b.h > 0 {
+            let k = (a.w / b.w as f32).min(a.h / b.h as f32);
+            let r = self.round(a.center(b.w as f32 * k, b.h as f32 * k), 0.0);
+            // Whole pixels keep its edges sharp.
+            let (x0, y0) = (r.x0.round(), r.y0.round());
+            let whole = Round { x0, y0, x1: x0 + (r.x1 - r.x0).round(), y1: y0 + (r.y1 - r.y0).round(), r: 0.0 };
+            self.picture(b, k * self.scale, whole, opacity);
+        }
+    }
+    /// Draw inside `r` as if it were a painter of its own.
+    pub fn inner(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {
+        let mut p = Painter::new(self.canvas, self.shared, self.at(r.x, r.y), self.scale, (r.w, r.h));
+        // Things may stick out of `r`, so only the outer limits count.
+        p.seen = self.seen.offset(-r.x, -r.y);
+        p.limit.set(self.limit.get());
+        draw(&mut p);
+    }
+    pub fn clip(&mut self, a: Rect) {
+        self.clips.push((self.seen, self.limit.get()));
+        let s = self.seen;
+        let (x, y) = (s.x.max(a.x), s.y.max(a.y));
+        self.seen = rect(x, y, (s.right().min(a.right()) - x).max(0.0), (s.bottom().min(a.bottom()) - y).max(0.0));
+        let ((x0, y0), (x1, y1)) = (self.at(a.x, a.y), self.at(a.right(), a.bottom()));
+        self.limit.set(self.limit.get().and(IRect::new(x0.round() as i32, y0.round() as i32, x1.round() as i32, y1.round() as i32)));
+    }
+    pub fn unclip(&mut self) {
+        if let Some((seen, limit)) = self.clips.pop() {
+            self.seen = seen;
+            self.limit.set(limit);
+        }
+    }
+    /// Black pixels of a rounded, blurred box: the shadow texture.
+    pub(crate) fn raw(&self, w: u32, h: u32, bgra: &[u8]) {
+        let b = Bitmap { w, h, bgra: bgra.to_vec(), sized: RefCell::new(None) };
+        let (x0, y0) = self.origin;
+        self.picture(&b, 1.0, Round { x0, y0, x1: x0 + w as f32, y1: y0 + h as f32, r: 0.0 }, 1.0);
+    }
+}
+
+/// Put the picture of one letter on the canvas.
+fn blit(px: &mut [u32], stride: i32, limit: IRect, i: &ct::SwashImage, (x, y): (i32, i32), ink: u32) {
+    let p = &i.placement;
+    let (x0, y0, w, h) = (x + p.left, y - p.top, p.width as i32, p.height as i32);
+    let a = IRect::new(x0, y0, x0 + w, y0 + h).and(limit);
+    for v in a.y0..a.y1 {
+        for u in a.x0..a.x1 {
+            let from = ((v - y0) * w + u - x0) as usize;
+            let d = &mut px[(v * stride + u) as usize];
+            match i.content {
+                ct::SwashContent::Mask => {
+                    let m = i.data[from] as u32;
+                    if m > 0 {
+                        *d = over(*d, dim(ink, m + (m >> 7)));
+                    }
+                }
+                ct::SwashContent::Color => {
+                    let c = &i.data[from * 4..from * 4 + 4];
+                    let k = |v: u8| v as u32 * c[3] as u32 / 255;
+                    let s = (c[3] as u32) << 24 | k(c[0]) << 16 | k(c[1]) << 8 | k(c[2]);
+                    let m = ink >> 24;
+                    *d = over(*d, dim(s, m + (m >> 7)));
+                }
+                ct::SwashContent::SubpixelMask => {}
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn draw(w: u32, h: u32, f: impl FnOnce(&mut Painter)) -> Vec<u32> {
+        let sh = Shared::new();
+        let mut px = vec![0; (w * h) as usize];
+        {
+            let c = Canvas::new(&mut px, (w, h));
+            f(&mut Painter::new(&c, &sh, (0.0, 0.0), 1.0, (w as f32, h as f32)));
+        }
+        px
+    }
+    #[test]
+    fn colours_have_their_places() {
+        let red = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
+        let px = draw(40, 40, |p| {
+            p.fill(rect(0.0, 0.0, 10.0, 10.0), 0.0, red);
+            p.arc(25.0, 25.0, 10.0, 4.0, 0.0, 0.25, red);
+            p.icon('\u{E71A}', rect(0.0, 20.0, 12.0, 12.0), 12.0, red);
+        });
+        assert_eq!((px[0], px[10]), (0xffff0000, 0));
+        assert_eq!(px[25 * 40 - 40 + 35] & 0x00ffffff, 0x00ff0000);
+        assert!(px.iter().all(|p| p & 0xffff == 0));
+    }
+    #[test]
+    fn what_is_clipped_stays_inside() {
+        let px = draw(20, 20, |p| {
+            p.clip(rect(5.0, 5.0, 5.0, 5.0));
+            p.inner(rect(4.0, 4.0, 10.0, 10.0), |p| p.fill(rect(-9.0, -9.0, 40.0, 40.0), 0.0, Color::WHITE));
+            p.unclip();
+        });
+        assert_eq!(px.iter().filter(|p| **p != 0).count(), 25);
+        assert_eq!(px[5 * 20 + 5], 0xffffffff);
+    }
+    #[test]
+    fn pictures_keep_their_colour_at_any_size() {
+        let b = Bitmap::new(7, 7, [10u8, 20, 30, 255].repeat(49));
+        for (w, h) in [(3, 3), (7, 7), (20, 11)] {
+            assert!(b.at_size(w, h).iter().all(|p| *p == 0xff1e140a), "{w}x{h}");
+        }
+    }
+}

@@ -44,7 +44,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             } else if !open {
                 v.push(i(g::WINDOW, tr("Open"), Act::Launch(id.clone())));
             }
-            if !game {
+            if cfg!(windows) && !game {
                 v.push(i(g::SHIELD, tr("Run as administrator"), Act::Admin(id.clone())));
             }
             v.extend(search::place(st, id).map(|(glyph, label, act)| i(glyph, label, act)));
@@ -129,6 +129,26 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             }
             rows
         }
+        #[cfg(not(windows))]
+        Menu::Program(key, path) => {
+            // Down to the menu within the menu.
+            let all = path.iter().try_fold(&st.tray_menu.1, |v, id| v.iter().find(|i| i.id == *id).map(|i| &i.items));
+            let row = |x: &smooth_platform::tray::Item| {
+                if x.line {
+                    return None;
+                }
+                let glyph = if x.items.is_empty() { x.ticked.filter(|t| *t).map_or(NONE, |_| g::CHECK) } else { g::RIGHT };
+                let act = if !x.enabled {
+                    Act::None
+                } else if x.items.is_empty() {
+                    Act::Choose(key.clone(), x.id)
+                } else {
+                    Act::Open(What::Menu(Menu::Program(key.clone(), path.iter().copied().chain([x.id]).collect())))
+                };
+                i(glyph, &x.label, act)
+            };
+            all.into_iter().flatten().map(row).collect()
+        }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
             let mut v = vec![
@@ -180,9 +200,18 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
             continue;
         }
-        ui.spot(r, &i.label, 11.0, i.act);
+        let off = matches!(i.act, Act::None);
+        if !off {
+            ui.spot(r, &i.label, 11.0, i.act);
+        }
         let mut q = r.inset(11.0, 0.0);
-        let col = if i.bad { c.bad } else { c.text };
+        let col = if i.bad {
+            c.bad
+        } else if off {
+            c.dim
+        } else {
+            c.text
+        };
         let place = q.cut_left(16.0);
         if i.glyph != NONE {
             ui.p.icon(i.glyph, place, 14.0, if i.bad { c.bad } else { c.dim });

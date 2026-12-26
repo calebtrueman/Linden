@@ -8,10 +8,10 @@ use std::time::SystemTime;
 
 /// The folder of T3 Code.
 pub fn root() -> Option<PathBuf> {
-    std::env::var_os("T3CODE_HOME").map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".t3")))
+    std::env::var_os("T3CODE_HOME").map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?).join(".t3")))
 }
 fn database(root: &Path) -> PathBuf {
-    root.join(r"userdata\statev2.sqlite")
+    root.join("userdata").join("statev2.sqlite")
 }
 
 /// Changes whenever something was written, and costs next to nothing to ask for. `None` when T3 Code has
@@ -55,7 +55,7 @@ pub fn read(root: &Path) -> Option<Vec<Row>> {
 
 /// The address that shows a thread in T3 Code.
 pub fn link(root: &Path, thread: &str) -> Option<String> {
-    let env = std::fs::read_to_string(root.join(r"userdata\environment-id")).ok()?;
+    let env = std::fs::read_to_string(root.join("userdata").join("environment-id")).ok()?;
     let e = smooth_core::search::encode;
     Some(format!("t3code://threads/{}/{}", e(env.trim()), e(thread)))
 }

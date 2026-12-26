@@ -117,7 +117,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 let r = a.cut_top(72.0).inset(0.0, 4.0);
                 ui.card(r);
                 let mut q = r.inset(14.0, 11.0);
-                let name = if d.label.is_empty() { format!("{} {}:", tr("Disk"), d.letter) } else { format!("{} ({}:)", d.label, d.letter) };
+                let name = if d.label.is_empty() { format!("{} {}", tr("Disk"), crate::state::disk(d)) } else { format!("{} ({})", d.label, crate::state::disk(d)) };
                 let mut t = q.cut_top(20.0);
                 ui.right(&format!("{} · {}", tr("{} active").replace("{}", &percent(d.busy)), tr("{} free").replace("{}", &bytes(d.free))), t.cut_right(180.0), 12.0, 400, c.dim);
                 ui.text(&name, t, 13.0, 600, c.text);
@@ -125,7 +125,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 let v = 1.0 - d.free as f32 / d.total.max(1) as f32;
                 ui.p.fill(b, 3.5, c.track);
                 ui.p.fill(rect(b.x, b.y, (b.w * v).max(7.0), b.h), 3.5, load_color(&c, v));
-                ui.spot(r, &name, 16.0, Act::Url(format!("{}:\\", d.letter)));
+                ui.spot(r, &name, 16.0, Act::Url(crate::state::disk_folder(d)));
             }
             a.cut_top(6.0);
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));

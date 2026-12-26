@@ -551,3 +551,5 @@ km/h = км/ч
 10 s = 10 с
 20 s = 20 с
 Auto = Авто
+Updates come through Discover = Обновления приходят через Discover
+Smooth is already installed = Smooth уже установлен

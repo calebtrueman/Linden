@@ -31,10 +31,10 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     }
     let ext = std::path::Path::new(key).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     // An icon chosen by the user.
-    if key.contains(":\\") && ["png", "jpg", "jpeg", "ico", "webp", "bmp"].contains(&ext.as_str()) {
+    if smooth_platform::util::is_path(key) && ["png", "jpg", "jpeg", "ico", "webp", "bmp"].contains(&ext.as_str()) {
         return image::load(key, 96).ok();
     }
     // Without an icon in the program Windows would only give a blank one.
-    let own = window.filter(|_| ext == "exe" && !apps::has_icon(key)).and_then(wins::icon);
+    let own = window.filter(|_| (ext == "exe" || cfg!(not(windows))) && !apps::has_icon(key)).and_then(wins::icon);
     own.or_else(|| apps::icon(key, SIZE.load(Relaxed))).or_else(|| apps::sender_icon(key))
 }

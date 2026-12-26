@@ -552,3 +552,5 @@ km/h = km/h
 10 s = 10 mp
 20 s = 20 mp
 Auto = Auto
+Updates come through Discover = A frissítések a Discoveren keresztül érkeznek
+Smooth is already installed = A Smooth már telepítve van

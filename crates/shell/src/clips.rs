@@ -433,7 +433,8 @@ impl App {
         self.taking = Some(Taking { id, look: Bitmap::new(pw, ph, bgra), size: (w, h), face, at: self.pointer(), when: Instant::now(), speed: 0.0, lean: 0.0 });
         self.aside();
         self.hang();
-        if self.run.hands_off || !take::start(&self.link, load) {
+        let look = self.taking.as_ref().map(|t| t.look.clone());
+        if self.run.hands_off || !look.is_some_and(|l| take::start(&self.link, load, &l)) {
             self.taken(false);
         }
     }
@@ -465,6 +466,10 @@ impl App {
         }
     }
     fn hang(&mut self) {
+        // Elsewhere the desktop itself draws what is dragged, over every window.
+        if cfg!(not(windows)) {
+            return;
+        }
         let Some(t) = &self.taking else { return };
         for s in &mut self.screens {
             let _ = s.hold(self.motion, &t.look, t.size, t.at, t.lean);

@@ -1,32 +1,50 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// The compositor for systems without one of their own has the names Windows gives it.
+#[cfg(not(windows))]
+extern crate smooth_scene as windows;
+#[cfg(not(windows))]
+extern crate smooth_scene as windows_numerics;
+
 mod acts;
 mod app;
+mod claude;
 mod clips;
+#[cfg_attr(not(windows), path = "linux/drop.rs")]
 mod drop;
+mod ev;
+#[cfg(not(windows))]
+#[path = "linux/eyes.rs"]
+mod eyes;
+#[cfg_attr(not(windows), path = "linux/guard.rs")]
 mod guard;
 mod icons;
 mod input;
+#[cfg_attr(not(windows), path = "linux/install.rs")]
 mod install;
 mod jobs;
 mod layout;
 mod overlay;
+#[cfg_attr(not(windows), path = "linux/pick.rs")]
 mod pick;
 mod render;
 mod search;
 mod state;
 mod surface;
+#[cfg_attr(not(windows), path = "linux/take.rs")]
 mod take;
 mod ui;
+#[cfg_attr(not(windows), path = "linux/uia.rs")]
 mod uia;
+#[cfg_attr(not(windows), path = "linux/update.rs")]
 mod update;
 mod views;
+#[cfg_attr(not(windows), path = "linux/win.rs")]
 mod win;
 
 use smooth_platform::{taskbar, util};
 use std::time::{Duration, Instant};
-use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
-use windows::Win32::UI::HiDpi::*;
 
+#[cfg(windows)]
 const HELP: &str = "smooth [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
@@ -34,6 +52,16 @@ const HELP: &str = "smooth [option]
   --restore     bring the Windows taskbar back
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy
+  --version";
+
+#[cfg(not(windows))]
+const HELP: &str = "smooth [option]
+  (nothing)     start, or open the settings of the running copy
+  --try         start beside the panel of Plasma: nothing is hidden, no keys are taken
+  --quit        end the running copy
+  --restore     bring the panels and shortcuts of Plasma back
+  --install     copy to ~/.local/bin, with an entry in the menu; not needed after installing the package
+  --uninstall   remove what was set up for you, and that copy
   --version";
 
 /// How long to wait for Explorer where there is nothing else to do.
@@ -45,7 +73,8 @@ fn main() {
     let first = arg(0);
     if matches!(first, "--render" | "--help" | "-h" | "/?" | "--version") {
         // A program without a console can still write to the one it was started from.
-        let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+        #[cfg(windows)]
+        let _ = unsafe { windows::Win32::System::Console::AttachConsole(windows::Win32::System::Console::ATTACH_PARENT_PROCESS) };
     }
     let end = |r: windows::core::Result<()>| {
         if let Err(e) = r {
@@ -53,7 +82,8 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    #[cfg(windows)]
+    let _ = unsafe { windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     smooth_core::i18n::set_language(util::system_look().language);
     match first {
         "" | "--try" => run(first == "--try"),
@@ -67,6 +97,9 @@ fn main() {
         "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
         "--restore" => taskbar::restore(),
+        // At every login: whoever was cut off by the end of the last session is given their shortcuts back.
+        #[cfg(not(windows))]
+        "--tidy" => guard::tidy(),
         "--quit" => {
             // Come back only when it is gone, so that whatever follows can start a new one.
             if let Some(pid) = win::call(win::Call::Quit) {
@@ -75,7 +108,7 @@ fn main() {
         }
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
-        "--claude-statusline" => install::claude_line(),
+        "--claude-statusline" => claude::claude_line(),
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "/?" => println!("{HELP}"),
         other => {
@@ -110,6 +143,11 @@ fn run(trial: bool) {
         before(p);
     }));
     match std::panic::catch_unwind(|| app::start(how)) {
+        #[cfg(not(windows))]
+        Ok(Ok(())) if win::broken() => {
+            // The compositor has crashed, or the session is over. The guard finds out which.
+            guard::crashed();
+        }
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
             taskbar::give_back(PATIENCE);
@@ -118,6 +156,8 @@ fn run(trial: bool) {
         }
         Err(_) => {
             taskbar::give_back(PATIENCE);
+            #[cfg(not(windows))]
+            guard::crashed();
             std::process::exit(guard::PANIC as i32);
         }
     }

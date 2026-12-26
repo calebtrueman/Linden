@@ -553,3 +553,5 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+Updates come through Discover = 업데이트는 Discover를 통해 제공됩니다
+Smooth is already installed = Smooth가 이미 설치되어 있습니다

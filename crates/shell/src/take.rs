@@ -45,7 +45,7 @@ impl IDropSource_Impl for Source_Impl {
 }
 
 /// Begin, while the button is down. The answer is `Msg::Taken`; `false` if there will be none.
-pub fn start(link: &Link, load: Load) -> bool {
+pub fn start(link: &Link, load: Load, _: &smooth_compose::Bitmap) -> bool {
     let link = link.clone();
     let ui = unsafe { GetCurrentThreadId() };
     OURS.store(true, Relaxed);

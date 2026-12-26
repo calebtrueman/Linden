@@ -14,66 +14,7 @@ use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Button {
-    Left,
-    Right,
-    Middle,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Ime {
-    /// Text being composed inline, with the caret offset in characters.
-    Preedit(String, usize),
-    /// Final composed text to insert into the active field.
-    Commit(String),
-    /// The input method finished or cancelled composition.
-    End,
-}
-
-/// What happened, in the order it happened. The first number is the window, points are desktop pixels.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Ev {
-    Move(isize, i32, i32),
-    Leave(isize),
-    Press(isize, Button, i32, i32),
-    Release(isize, Button, i32, i32),
-    /// The mouse was taken away in the middle of a drag.
-    Lost,
-    Wheel(isize, i32, i32, i32),
-    Key(u16),
-    Char(char),
-    Ime(Ime),
-    Active(isize, bool),
-    /// The shell hook: code and window.
-    Shell(u32, isize),
-    Clipboard,
-    Settings(u32),
-    Display,
-    /// Woke up from sleep.
-    Resumed,
-    /// The screen went on or off, or the session was locked or unlocked.
-    Visible(bool),
-    Power,
-    Explorer,
-    /// Explorer reported that appbar positions changed (`ABN_POSCHANGED`).
-    Strip,
-    /// The session ends; keep what must be kept.
-    Ending,
-    /// Another instance was started with this request.
-    Call(Call),
-    /// Files or text dragged over a window; `None` when it leaves.
-    Drag(isize, Option<(i32, i32)>),
-    Drop(isize, Vec<String>, Option<String>),
-    /// A screen reader or another tool wants something from the place with this number.
-    Ask(isize, usize, crate::uia::Ask),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Call {
-    Show = 1,
-    Quit = 2,
-}
+pub use crate::ev::{Button, Call, Ev, Ime};
 
 thread_local! {
     static QUEUE: RefCell<VecDeque<Ev>> = const { RefCell::new(VecDeque::new()) };
@@ -84,7 +25,7 @@ thread_local! {
     static IDS: Cell<[u32; 3]> = const { Cell::new([0; 3]) };
 }
 
-pub const WAKE: u32 = WM_APP + 1;
+const WAKE: u32 = WM_APP + 1;
 /// Callback of the reserved strips.
 pub const STRIP: u32 = WM_APP + 2;
 
@@ -377,6 +318,47 @@ pub fn destroy(h: isize) {
         let _ = DestroyWindow(hwnd(h));
     }
 }
+/// Wait for something to happen, or until it is time. `true`: the program is to end.
+pub fn wait(host: isize, next: Option<std::time::Instant>) -> bool {
+    use std::time::Instant;
+    let mut end = false;
+    // The compositor sends what was changed from inside `GetMessageW`. Waiting in any
+    // other way, however similar, leaves its changes lying around until something else happens.
+    unsafe {
+        let mut m = MSG::default();
+        let due = next.is_some_and(|t| t <= Instant::now());
+        if !due {
+            let ms = next.map_or(60_000, |t| t.saturating_duration_since(Instant::now()).as_millis().min(60_000) as u32 + 1);
+            SetTimer(Some(hwnd(host)), 1, ms, None);
+            if !GetMessageW(&mut m, None, 0, 0).as_bool() {
+                end = true;
+            }
+            // Without this the key that wakes us up types nothing.
+            let _ = TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+        while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+            if m.message == WM_QUIT {
+                end = true;
+            }
+            let _ = TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+    }
+    end
+}
+/// End the waiting, from any thread.
+pub fn wake(host: isize) {
+    unsafe {
+        let _ = PostMessageW(Some(hwnd(host)), WAKE, WPARAM(0), LPARAM(0));
+    }
+}
+/// The sound of something that is over.
+pub fn chime() {
+    unsafe {
+        let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+    }
+}
 /// Make the thread that owns a window look at the list of events.
 pub fn nudge(h: isize) {
     unsafe {
@@ -419,6 +401,10 @@ pub fn focus(h: isize) {
         smooth_platform::util::foreground(hwnd(h));
         let _ = SetFocus(Some(hwnd(h)));
     }
+}
+/// What a key writes when nothing else is held down.
+pub fn letter(k: VIRTUAL_KEY) -> Option<char> {
+    unsafe { char::from_u32(MapVirtualKeyW(k.0 as u32, MAPVK_VK_TO_CHAR) & 0xffff) }
 }
 pub fn held(k: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(k.0 as i32) < 0 }

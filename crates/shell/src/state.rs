@@ -57,6 +57,21 @@ pub enum Quick {
     Power,
 }
 
+/// What a disk is called: `C:`, or `/home` where disks have no letters.
+pub fn disk(d: &os::stats::Disk) -> String {
+    #[cfg(windows)]
+    return format!("{}:", d.letter);
+    #[cfg(not(windows))]
+    os::stats::place(d.letter)
+}
+/// Where its files are.
+pub fn disk_folder(d: &os::stats::Disk) -> String {
+    #[cfg(windows)]
+    return format!("{}:\\", d.letter);
+    #[cfg(not(windows))]
+    os::stats::place(d.letter)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Menu {
     App(String),
@@ -71,6 +86,10 @@ pub enum Menu {
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
+    /// What a program offers behind its icon, and the way into the menus within it. Windows lets the program show
+    /// this by itself.
+    #[cfg(not(windows))]
+    Program(String, Vec<i32>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,6 +236,9 @@ pub enum Act {
     Plan(u128),
     Tray(usize),
     TrayMenu(usize),
+    /// A line of the menu of a program with an icon.
+    #[cfg(not(windows))]
+    Choose(String, i32),
     Wallpaper(String),
     ScreenDay(i64),
     Url(String),
@@ -397,6 +419,9 @@ pub struct State {
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
+    /// The menu of one of them, as it was when it was opened.
+    #[cfg(not(windows))]
+    pub tray_menu: (String, Vec<os::tray::Item>),
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
@@ -483,6 +508,8 @@ impl State {
             shot: None,
             volume_until: None,
             tray: vec![],
+            #[cfg(not(windows))]
+            tray_menu: Default::default(),
             weather: None,
             towns: vec![],
             events: vec![],

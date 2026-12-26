@@ -46,6 +46,7 @@ pub mod topic {
 }
 
 /// What a surface is called, for those who cannot see it.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn title(st: &State, w: &What) -> String {
     use smooth_core::i18n::tr;
     match w {
