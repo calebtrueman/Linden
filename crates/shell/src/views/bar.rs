@@ -254,7 +254,7 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(36.0, |ui, r| {
             let q = r.center(36.0, 32.0);
             ui.center(&format!("+{}", pins.len() - visible), q, 12.0, 600, ui.c.dim);
-            ui.spot(q, tr("In the background"), 11.0, Act::Open(What::Quick(Quick::Main)));
+            ui.spot(q, tr("In the background"), 11.0, Act::Toggle(What::Quick(Quick::Main)));
         });
     }
     f.gap(5.0);
@@ -311,7 +311,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
+            chunk(f, tr("Calendar"), now, Act::Toggle(What::Calendar), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
@@ -559,7 +559,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
             f.gap(9.0);
-            f.text(&greeting(st), 13.5, 600, c.text);
+            f.text(&greeting(st), 15.0, 600, c.text);
             f.gap(20.0);
         }
         Pill::Agents => {
@@ -655,7 +655,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
                 Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
-                None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
+                None if smooth_core::brand::is_ours(&n.app) => super::welcome::mark(ui, r.center(26.0, 26.0)),
                 None => ui.p.icon(g::BELL, r, 20.0, c.dim),
             });
             f.gap(13.0);

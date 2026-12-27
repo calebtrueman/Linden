@@ -29,5 +29,6 @@ pub mod usage;
 
 pub use smooth_shapes::{color, geom, rect, Rect};
 
-/// The one place the product name lives.
+/// What the program is called in files, folders and versions, whatever name the user sees.
 pub const APP: &str = "Smooth";
+pub mod brand;

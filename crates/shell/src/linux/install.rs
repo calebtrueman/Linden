@@ -2,8 +2,8 @@
 //! who do not use the package. All of it belongs to the current user and can be undone.
 use crate::claude::*;
 use crate::win::{call, Call};
+use smooth_core::brand;
 use smooth_core::i18n::tr;
-use smooth_core::APP;
 use smooth_platform::{taskbar, util, APP_ID};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -146,12 +146,12 @@ fn ask(text: &str) -> bool {
         let mut s = String::new();
         return std::io::stdin().read_line(&mut s).is_ok() && s.trim().eq_ignore_ascii_case("y");
     }
-    Command::new("kdialog").args(["--title", APP, "--yesno", text]).status().is_ok_and(|s| s.success())
+    Command::new("kdialog").args(["--title", brand::name(), "--yesno", text]).status().is_ok_and(|s| s.success())
 }
 
 pub fn failed(e: &Error) {
-    eprintln!("{}: {e}", APP);
+    eprintln!("{}: {e}", brand::name());
     if std::env::var_os("SMOOTH_TEST").is_none() {
-        let _ = Command::new("kdialog").args(["--title", APP, "--error", &e.message()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = Command::new("kdialog").args(["--title", brand::name(), "--error", &e.message()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
 }

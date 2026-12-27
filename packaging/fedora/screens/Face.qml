@@ -71,6 +71,9 @@ FocusScope {
     }
 
     FontLoader { id: icons; source: "icons.ttf" }
+    /// For what is large. It has the letters of Western Europe only, so anything else stays in the other face.
+    FontLoader { id: serif; source: "fraunces-medium.ttf" }
+    function display(text) { return /^[\x20-\xff\u2013-\u2026]*$/.test(text) && serif.status === FontLoader.Ready ? serif.name : Qt.application.font.family; }
 
     component Glyph: Text {
         font.family: icons.name
@@ -191,6 +194,9 @@ FocusScope {
         asynchronous: true
         cache: false
     }
+    /// The name of the desktop, by how wide the picture with the accent is.
+    readonly property string brand: ["Vellum", "Linden", "Halcyon", "Hearth"][Math.max(1, Math.min(4, tag.implicitWidth)) - 1]
+    Image { id: tag; visible: false; source: taste.from; cache: false }
     /// The accent of Smooth, which leaves it as a picture of one colour.
     Canvas {
         id: taste
@@ -244,7 +250,8 @@ FocusScope {
             text: Qt.locale().toString(clock.now, Qt.locale().timeFormat(Locale.ShortFormat).replace(/\s*(ap|a|t)$/i, ""))
             color: "white"
             font.pixelSize: Math.min(120, face.height * 0.15)
-            font.weight: Font.DemiBold
+            font.family: face.display(text)
+            font.weight: Font.Medium
             style: Text.Raised
             styleColor: Qt.rgba(0, 0, 0, 0.25)
         }
@@ -253,6 +260,7 @@ FocusScope {
             text: Qt.locale().toString(clock.now, Qt.locale().dateFormat(Locale.LongFormat).replace(/[,.]?\s*(de |г\.)?y+\s*(г\.)?/, ""))
             color: Qt.rgba(1, 1, 1, 0.88)
             font.pixelSize: 21
+            font.family: face.display(text)
             font.weight: Font.Medium
             style: Text.Raised
             styleColor: Qt.rgba(0, 0, 0, 0.25)
@@ -357,8 +365,9 @@ FocusScope {
                     text: face.name
                     textFormat: Text.PlainText
                     color: "white"
-                    font.pixelSize: 18
-                    font.weight: Font.DemiBold
+                    font.pixelSize: 19
+                    font.family: face.display(text)
+                    font.weight: Font.Medium
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                 }

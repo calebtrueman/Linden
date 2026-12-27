@@ -25,6 +25,8 @@ use std::time::{Duration, Instant};
 pub enum What {
     Island(Island),
     Home,
+    /// The month and what is planned, from the clock.
+    Calendar,
     Start,
     Code,
     /// What was copied, to choose from.

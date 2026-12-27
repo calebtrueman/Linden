@@ -30,7 +30,7 @@ fn app(e: &Desktop) -> App {
     let target = which(&program).map(|p| p.canonicalize().unwrap_or(p).to_string_lossy().into_owned()).unwrap_or_default();
     // A program that starts many others says nothing about this one.
     let target = if entries::vague(&program) { String::new() } else { target };
-    App { id: e.id.clone(), name: e.name.clone(), target, place: String::new(), remove: Remove::Package(e.id.clone()) }
+    App { id: e.id.clone(), name: if e.id == crate::APP_ID { smooth_core::brand::name().into() } else { e.name.clone() }, target, place: String::new(), remove: Remove::Package(e.id.clone()) }
 }
 /// Whether an entry is still in the list.
 pub fn listed(e: &Entry) -> bool {

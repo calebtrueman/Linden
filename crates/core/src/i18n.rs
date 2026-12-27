@@ -296,7 +296,7 @@ pub fn tr(en: &'static str) -> &'static str {
     let said = c.texts().one.get(en).copied().unwrap_or(en);
     #[cfg(not(windows))]
     let said = crate::plasma::instead(c.code, en, said);
-    said
+    crate::brand::named(said)
 }
 /// Whether every language other than English has this text.
 pub fn known(en: &str) -> bool {

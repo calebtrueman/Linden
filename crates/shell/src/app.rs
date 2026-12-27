@@ -1214,6 +1214,8 @@ impl App {
     /// Everything about how it looks: language, colours, motion.
     pub fn look(&mut self) {
         let (cfg, sys) = (&self.st.cfg, self.st.look);
+        #[cfg(not(windows))]
+        smooth_core::brand::choose(cfg.general.brand);
         smooth_core::i18n::set_language(smooth_core::i18n::resolve(&cfg.general.language, sys.language));
         smooth_core::i18n::set_typed(&util::typed_languages());
         self.gfx.shared.set_locale(smooth_core::i18n::tag());
@@ -1681,7 +1683,7 @@ impl App {
         });
         let island = match &what {
             What::Widget(i) => *i,
-            What::Weather | What::Quick(_) => Island::Status,
+            What::Weather | What::Calendar | What::Quick(_) => Island::Status,
             What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,
@@ -1765,6 +1767,10 @@ impl App {
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
+            }
+            What::Calendar => {
+                self.st.now = util::local_now();
+                (self.st.day, self.st.month) = (self.st.today(), true);
             }
             What::Quick(q) => {
                 let _ = self.to.power.send(power::Pick::Refresh);
@@ -1955,8 +1961,18 @@ impl App {
     /// What Plasma would show in the middle of the screen for a moment.
     #[cfg(not(windows))]
     fn word(&mut self, what: &str, how: &str) {
-        let n =
-            notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: what.into(), body: how.into(), at: util::now(), face: None, link: None, actions: vec![], urgent: false };
+        let n = notify::Note {
+            id: 0,
+            app: smooth_core::brand::name().into(),
+            aumid: String::new(),
+            title: what.into(),
+            body: how.into(),
+            at: util::now(),
+            face: None,
+            link: None,
+            actions: vec![],
+            urgent: false,
+        };
         // Something that somebody wrote is not pushed aside by it.
         if self.st.toast.as_ref().is_none_or(|t| t.note.id == 0) {
             self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_millis(1500), to: To::Sender });
@@ -1965,8 +1981,18 @@ impl App {
     }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
-        let n =
-            notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None, actions: vec![], urgent: false };
+        let n = notify::Note {
+            id: 0,
+            app: smooth_core::brand::name().into(),
+            aumid: String::new(),
+            title: title.into(),
+            body: body.into(),
+            at: util::now(),
+            face: None,
+            link: None,
+            actions: vec![],
+            urgent: false,
+        };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
@@ -2209,11 +2235,15 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
-        if was.look != now.look || was.general.language != now.general.language {
+        if was.look != now.look || was.general.language != now.general.language || was.general.brand != now.general.brand {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
             }
             self.look();
+            if was.general.brand != now.general.brand {
+                // It stands among the programs as well.
+                self.refresh_apps();
+            }
             if was.look.glass != now.look.glass {
                 self.wallpaper();
             }

@@ -60,7 +60,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     top.cut_left(8.0);
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
-    ui.text(smooth_core::APP, top, 15.0, 600, c.text);
+    ui.text(smooth_core::brand::name(), top, 15.0, 600, c.text);
     nav.cut_top(6.0);
     // On a small screen they move together.
     let gap = if Page::SYSTEM.is_empty() { 0.0 } else { 13.0 };
@@ -237,6 +237,11 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
+            #[cfg(not(windows))]
+            {
+                let all = smooth_core::brand::Brand::ALL.map(|b| (b.name(), cfg.general.brand == b, Rc::new(move |c: &mut Config| c.general.brand = b) as Change));
+                l.pick(tr("Name of the desktop"), "", &all);
+            }
             l.section(if cfg!(windows) { "Windows" } else { "Plasma" });
             if !st.shell {
                 l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
@@ -503,7 +508,7 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {
-            l.section(smooth_core::APP);
+            l.section(smooth_core::brand::name());
             let u = &st.update;
             let title = format!("{} {}", tr("Version"), Version::own());
             let last = || u.looked.map_or(String::new(), |t| tr("looked at {}").replace("{}", &st.clock(minutes(t))));
@@ -516,6 +521,9 @@ fn rows(l: &mut List, p: Page) {
                 (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
             }
             l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+            if cfg!(not(windows)) {
+                l.note(&tr("Based on {}").replace("{}", "Smooth, github.com/fursonek/smooth"));
+            }
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }

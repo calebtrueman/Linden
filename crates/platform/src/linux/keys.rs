@@ -202,7 +202,7 @@ fn take(p: &Peer) {
         free(p, k);
     }
     for a in actions() {
-        let name: Name = vec![ME.into(), a.id.clone(), "Smooth".into(), a.about.into()];
+        let name: Name = vec![ME.into(), a.id.clone(), smooth_core::brand::name().into(), a.about.into()];
         if !a.wanted {
             let _ = p.ask("unregister", &(ME, &a.id));
             continue;

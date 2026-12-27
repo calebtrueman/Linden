@@ -150,6 +150,8 @@ pub struct General {
     /// `auto`, or the code of one of the languages in `i18n`.
     pub language: String,
     pub name: String,
+    /// What the desktop calls itself. Only used on Linux.
+    pub brand: crate::brand::Brand,
     pub size: Size,
     pub replace_taskbar: bool,
     pub win_key: bool,
@@ -307,6 +309,7 @@ impl Default for General {
         Self {
             language: crate::i18n::AUTO.into(),
             name: String::new(),
+            brand: Default::default(),
             size: Size::Normal,
             replace_taskbar: true,
             win_key: true,
@@ -343,7 +346,8 @@ impl Default for Bar {
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
-            floating_panels: false,
+            // What was clicked stays where it is, so a second click closes the panel.
+            floating_panels: cfg!(not(windows)),
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
@@ -361,7 +365,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: cfg!(windows), focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {
@@ -496,8 +500,8 @@ mod tests {
         c.bar.icons.insert("app".into(), "C:\\x.png".into());
         c.weather.town = Some(Town { name: "Łódź".into(), region: "PL".into(), lat: 51.7, lon: 19.4 });
         c.bar.pins = Some(vec!["a".into()]);
-        assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
-        c.bar.floating_panels = true;
+        assert_eq!(Config::parse("[bar]\nall_screens = false").bar.floating_panels, cfg!(not(windows)));
+        c.bar.floating_panels ^= true;
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);

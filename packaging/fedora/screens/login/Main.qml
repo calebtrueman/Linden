@@ -13,6 +13,9 @@ Item {
     property bool other: people.count === 0
     readonly property var person: people.count > 0 ? people.objectAt(user) : null
 
+    /// Our own session goes by the name its user has chosen for it.
+    function called(name) { return name === "Vellum" ? face.brand : name; }
+
     Instantiator {
         id: people
         model: userModel
@@ -104,7 +107,7 @@ Item {
                     height: 30
                     radius: 10
                     color: Qt.rgba(1, 1, 1, over.containsMouse ? 0.16 : index === root.session ? 0.09 : 0)
-                    Text { anchors { left: parent.left; leftMargin: 10; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } text: parent.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: "white"; font.pixelSize: 13 }
+                    Text { anchors { left: parent.left; leftMargin: 10; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } text: root.called(parent.name); textFormat: Text.PlainText; elide: Text.ElideRight; color: "white"; font.pixelSize: 13 }
                     MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; onClicked: { root.session = parent.index; list.visible = false; face.ready(); } }
                 }
             }
@@ -113,7 +116,7 @@ Item {
             id: now
             anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
             height: 32
-            text: sessions.count > root.session && sessions.objectAt(root.session) ? sessions.objectAt(root.session).name : ""
+            text: sessions.count > root.session && sessions.objectAt(root.session) ? root.called(sessions.objectAt(root.session).name) : ""
             textFormat: Text.PlainText
             color: "white"
             font.pixelSize: 13

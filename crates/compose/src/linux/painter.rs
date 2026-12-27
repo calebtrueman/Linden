@@ -12,6 +12,11 @@ use tiny_skia as sk;
 
 /// The few icons there are, under the numbers they have on Windows. See `res/icons.py`.
 const ICONS: &[u8] = include_bytes!("../../res/icons.ttf");
+/// For headings: Fraunces, in the one weight they have. It knows the letters of Western Europe.
+const SERIF: &[u8] = include_bytes!("../../res/fraunces-medium.ttf");
+const SERIF_NAME: &str = "Fraunces";
+/// Text this large and bold is a heading.
+const HEADING: f32 = 15.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Align {
@@ -43,6 +48,8 @@ pub fn set_system_family(name: &str) {
 pub struct Shared {
     fonts: RefCell<Fonts>,
     family: RefCell<String>,
+    /// Headings in the serif face, unless the user has chosen a typeface of their own.
+    serif: Cell<bool>,
     /// The language of the texts. It decides which typeface stands in for signs that the chosen one does not have.
     locale: RefCell<String>,
     widths: RefCell<Widths>,
@@ -66,6 +73,7 @@ const LINE: f32 = 1.34;
 fn system(locale: &str) -> ct::FontSystem {
     let mut db = ct::fontdb::Database::new();
     db.load_system_fonts();
+    db.load_font_data(SERIF.to_vec());
     ct::FontSystem::new_with_locale_and_db(if locale.is_empty() { "en-US".into() } else { locale.into() }, db)
 }
 
@@ -74,6 +82,7 @@ impl Shared {
         let s = Self {
             fonts: RefCell::new(Fonts { system: system(""), glyphs: ct::SwashCache::new(), emoji: HashMap::new(), drawn: 0 }),
             family: Default::default(),
+            serif: Default::default(),
             locale: Default::default(),
             widths: Default::default(),
             cut: Default::default(),
@@ -84,8 +93,9 @@ impl Shared {
     /// Empty name: the system's own typeface.
     pub fn set_family(&self, name: &str) {
         let own = SYSTEM.lock().map(|s| s.clone()).unwrap_or_default();
-        let known = [name, &own, "Noto Sans", "Adwaita Sans", "Red Hat Text", "DejaVu Sans"].into_iter().find(|n| !n.is_empty() && self.has_family(n));
+        let known = [name, &own, "Inter", "Noto Sans", "Adwaita Sans", "Red Hat Text", "DejaVu Sans"].into_iter().find(|n| !n.is_empty() && self.has_family(n));
         *self.family.borrow_mut() = known.unwrap_or("sans-serif").into();
+        self.serif.set(name.is_empty() || known != Some(name));
         self.widths.borrow_mut().clear();
     }
     /// Texts that were drawn since the last call and had to be cut. Nothing is collected before the first one.
@@ -113,8 +123,15 @@ impl Shared {
         f.drawn = 0;
         self.widths.borrow_mut().clear();
     }
+    /// Figures that change stay in the other face, where all are of equal width. So does what the serif could only write in part.
+    fn is_heading(&self, text: &str, size: f32, weight: u16) -> bool {
+        let known = |c: char| matches!(c, ' '..='~' | '\u{a0}'..='\u{ff}' | 'ı' | 'Œ' | 'œ' | '–' | '—' | '‘'..='‚' | '“'..='„' | '…' | '‹' | '›' | '€' | '™');
+        self.serif.get() && size >= HEADING - 0.01 && weight >= 600 && text.starts_with(char::is_alphabetic) && text.chars().all(known)
+    }
     /// Lines of text; with a room, broken or cut to fit it.
-    fn layout(&self, f: &mut ct::FontSystem, text: &str, size: f32, weight: u16, wrap: bool, room: Option<(f32, f32)>) -> ct::Buffer {
+    /// `k`: how many pixels a unit has here. A heading is one by its size in units.
+    #[allow(clippy::too_many_arguments)]
+    fn layout(&self, f: &mut ct::FontSystem, text: &str, size: f32, k: f32, weight: u16, wrap: bool, room: Option<(f32, f32)>) -> ct::Buffer {
         let mut b = ct::Buffer::new_empty(ct::Metrics::new(size, (size * LINE).round().max(1.0)));
         b.set_wrap(if wrap { ct::Wrap::WordOrGlyph } else { ct::Wrap::None });
         if let Some((w, h)) = room {
@@ -127,8 +144,15 @@ impl Shared {
         let mut features = ct::FontFeatures::new();
         features.enable(ct::FeatureTag::new(b"tnum"));
         let family = self.family.borrow();
-        let attrs = ct::Attrs::new().family(ct::Family::Name(&family)).weight(ct::Weight(weight)).font_features(features);
-        b.set_text(text, &attrs, ct::Shaping::Advanced, None);
+        let (family, weight) = if self.is_heading(text, size / k, weight) { (SERIF_NAME, 500) } else { (family.as_str(), weight) };
+        let attrs = ct::Attrs::new().family(ct::Family::Name(family)).weight(ct::Weight(weight)).font_features(features);
+        if text.contains(COLOURED) {
+            // Some typefaces have a sun or a cloud of their own, in black and white.
+            let colour = ct::Attrs::new().family(ct::Family::Name("Noto Color Emoji"));
+            b.set_rich_text(coloured(text).into_iter().map(|(s, on)| (s, if on { colour.clone() } else { attrs.clone() })), &attrs, ct::Shaping::Advanced, None);
+        } else {
+            b.set_text(text, &attrs, ct::Shaping::Advanced, None);
+        }
         b.shape_until_scroll(f, false);
         b
     }
@@ -138,7 +162,7 @@ impl Shared {
         if let Some(m) = self.widths.borrow().get(&key).filter(|_| wrap.is_none()) {
             return *m;
         }
-        let b = self.layout(&mut self.fonts.borrow_mut().system, text, size, weight, wrap.is_some(), wrap.map(|w| (w, f32::INFINITY)));
+        let b = self.layout(&mut self.fonts.borrow_mut().system, text, size, 1.0, weight, wrap.is_some(), wrap.map(|w| (w, f32::INFINITY)));
         let out = extent(&b);
         if wrap.is_none() {
             let mut w = self.widths.borrow_mut();
@@ -151,10 +175,31 @@ impl Shared {
     }
     /// Which character is at `x`.
     pub fn char_at(&self, text: &str, size: f32, weight: u16, x: f32) -> usize {
-        let b = self.layout(&mut self.fonts.borrow_mut().system, text, size, weight, false, None);
+        let b = self.layout(&mut self.fonts.borrow_mut().system, text, size, 1.0, weight, false, None);
         let at = b.hit(x, 1.0).map_or(0, |c| c.index);
         text.char_indices().take_while(|(i, _)| *i < at).count()
     }
+}
+/// Behind a sign that is to be drawn as a coloured picture.
+const COLOURED: char = '\u{fe0f}';
+/// The text in parts, and whether each is such a sign.
+fn coloured(text: &str) -> Vec<(&str, bool)> {
+    let (mut out, mut from) = (vec![], 0);
+    let mut last = 0;
+    for (i, c) in text.char_indices() {
+        if c == COLOURED && i > from {
+            if last > from {
+                out.push((&text[from..last], false));
+            }
+            from = i + c.len_utf8();
+            out.push((&text[last..from], true));
+        }
+        last = i;
+    }
+    if from < text.len() {
+        out.push((&text[from..], false));
+    }
+    out
 }
 fn extent(b: &ct::Buffer) -> (f32, f32) {
     b.layout_runs().fold((0.0, 0.0), |(w, h): (f32, f32), r| (w.max(r.glyphs.iter().map(|g| g.x + g.w).fold(r.line_w, f32::max)), h + r.line_height))
@@ -484,10 +529,10 @@ impl<'a> Painter<'a> {
         let k = self.scale;
         let (room, size) = ((a.w * k, a.h * k), t.size * k);
         let mut fonts = sh.fonts.borrow_mut();
-        let mut b = sh.layout(&mut fonts.system, s, size, t.weight, t.wrap, t.wrap.then_some(room));
+        let mut b = sh.layout(&mut fonts.system, s, size, k, t.weight, t.wrap, t.wrap.then_some(room));
         let (mut w, mut h) = extent(&b);
         if !t.wrap && w > room.0 + 0.5 {
-            b = sh.layout(&mut fonts.system, s, size, t.weight, false, Some((room.0, size * LINE)));
+            b = sh.layout(&mut fonts.system, s, size, k, t.weight, false, Some((room.0, size * LINE)));
             (w, h) = extent(&b);
         }
         let (x, y) = self.at(a.x, a.y);
@@ -719,6 +764,36 @@ mod tests {
         for (w, h) in [(3, 3), (7, 7), (20, 11)] {
             assert!(b.at_size(w, h).iter().all(|p| *p == 0xff1e140a), "{w}x{h}");
         }
+    }
+    #[test]
+    fn coloured_signs_stand_apart() {
+        assert_eq!(coloured("☀️"), [("☀️", true)]);
+        assert_eq!(coloured("Sun ☀️ and ☁️!"), [("Sun ", false), ("☀️", true), (" and ", false), ("☁️", true), ("!", false)]);
+        assert_eq!(coloured("\u{fe0f}a"), [("\u{fe0f}a", false)]);
+    }
+    #[test]
+    fn only_what_is_large_and_known_is_a_heading() {
+        let sh = Shared::new();
+        for (text, size, weight, serif) in [
+            ("Good morning, Caleb", 15.0, 600, true),
+            ("Übersicht – März", 19.0, 600, true),
+            // Small, thin, figures that change, and letters it does not have.
+            ("Stash", 13.0, 600, false),
+            ("Sunday", 19.0, 400, false),
+            ("16:29", 30.0, 600, false),
+            ("Доброе утро", 19.0, 600, false),
+            ("Dzień dobry", 19.0, 600, false),
+        ] {
+            assert_eq!(sh.is_heading(text, size, weight), serif, "{text}");
+        }
+        // The same words are as wide on every screen.
+        for (text, size) in [("Stash", 13.0), ("Good morning", 15.0)] {
+            let at = |k: f32| extent(&sh.layout(&mut sh.fonts.borrow_mut().system, text, size * k, k, 600, false, None)).0 / k;
+            assert!((at(1.0) - at(1.25)).abs() < 0.5, "{text}");
+        }
+        // Somebody who wants another typeface gets it everywhere.
+        sh.set_family("Inter");
+        assert!(!sh.has_family("Inter") || !sh.is_heading("Good morning", 19.0, 600));
     }
     #[test]
     fn a_picture_covers_all_of_the_screen() {

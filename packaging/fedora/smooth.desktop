@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=Smooth
-Comment=KDE Plasma with Smooth as its shell
+Name=Vellum
+Comment=A calm desktop on top of KDE Plasma
 Exec=/usr/libexec/smooth-session
 TryExec=/usr/bin/startplasma-wayland
 DesktopNames=KDE

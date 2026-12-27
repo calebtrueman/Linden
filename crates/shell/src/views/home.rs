@@ -51,9 +51,26 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         y += 36.0 + 10.0 + LIST + 10.0;
     }
     if h.calendar {
-        y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
+        y += calendar_height(st) + PAD - 4.0;
     }
     (W, y.min(ctx.h - 24.0))
+}
+fn calendar_height(st: &State) -> f32 {
+    34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0
+}
+
+const CALENDAR_W: f32 = 372.0;
+const CALENDAR_HEAD: f32 = 40.0;
+/// The calendar on its own, as the clock opens it.
+pub fn calendar_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    (CALENDAR_W, (PAD * 2.0 + CALENDAR_HEAD + calendar_height(st)).min(ctx.h - 24.0))
+}
+pub fn draw_calendar(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area().inset(PAD, PAD);
+    let head = a.cut_top(CALENDAR_HEAD);
+    ui.text(&capital(&long_date(st.today())), rect(head.x, head.y, head.w, 28.0), 19.0, 600, c.text);
+    calendar(ui, a);
 }
 
 pub fn draw(ui: &mut Ui) {

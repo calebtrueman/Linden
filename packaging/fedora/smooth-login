@@ -45,6 +45,7 @@ on)
 # Written by smooth-login.
 [Theme]
 Current=smooth
+Font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 EOF
 # Written by smooth-login. If SDDM cannot go on, the login screen from before takes its place.
 [Unit]
@@ -64,7 +65,7 @@ EOF2
         chown sddm:sddm "$state"
         restorecon "$state" 2>/dev/null
     fi
-    echo "The next start of the computer shows the login screen of Smooth. Back: sudo smooth-login off"
+    echo "The next start of the computer shows the new login screen. Back: sudo smooth-login off"
     ;;
 off)
     [ -e "$kept" ] || { echo "It is not on."; exit 0; }

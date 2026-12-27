@@ -9,6 +9,7 @@ URL:            https://github.com/fursonek/smooth
 Requires:       kwin >= 6
 Requires:       plasma-workspace >= 6
 Requires:       hicolor-icon-theme
+Requires:       rsms-inter-fonts
 # Copies and moves the files on the desktop.
 Requires:       kde-cli-tools
 # Writes the settings of the system: kwriteconfig6.
@@ -44,7 +45,7 @@ quick settings of KDE Plasma. It is a floating bar of glass islands, with one
 pill in the middle that grows into whatever you need. The panel comes back as
 soon as Smooth ends, whatever the reason.
 
-Choose "Smooth" instead of "Plasma" on the login screen, and it is the whole
+Choose "Vellum" instead of "Plasma" on the login screen, and it is the whole
 shell: with the wallpaper, the icons on the desktop and the notifications.
 
 %install
@@ -56,6 +57,7 @@ install -Dm755 %{smooth_source}/packaging/fedora/smooth-session -t %{buildroot}/
 install -Dm644 %{smooth_source}/packaging/fedora/smooth-fallback.service -t %{buildroot}/usr/lib/systemd/user
 install -Dm644 %{smooth_source}/packaging/fedora/smooth.desktop -t %{buildroot}/usr/share/wayland-sessions
 install -Dm644 %{smooth_source}/packaging/fedora/xdg/kded5rc -t %{buildroot}/usr/share/smooth/xdg
+install -Dm644 %{smooth_source}/packaging/fedora/xdg/kdeglobals -t %{buildroot}/usr/share/smooth/xdg
 install -Dm644 %{smooth_source}/packaging/fedora/xdg/plasmashellrc -t %{buildroot}/usr/share/smooth/xdg
 # The lock screen is a package for Plasma, the login screen a theme for SDDM. Both have the same face.
 lock=%{buildroot}/usr/share/plasma/shells/io.github.fursonek.smooth
@@ -64,13 +66,13 @@ install -Dm644 %{smooth_source}/packaging/fedora/screens/lock/metadata.json -t $
 install -Dm644 %{smooth_source}/packaging/fedora/screens/lock/{LockScreen.qml,Smooth.qml,PasswordSync.qml,qmldir} -t $lock/contents/lockscreen
 install -Dm644 %{smooth_source}/packaging/fedora/screens/login/{Main.qml,metadata.desktop,theme.conf} -t $login
 for d in $lock/contents/lockscreen $login; do
-    install -m644 %{smooth_source}/packaging/fedora/screens/{Face,Button,Status}.qml %{smooth_words} %{smooth_source}/crates/compose/res/icons.ttf -t $d
+    install -m644 %{smooth_source}/packaging/fedora/screens/{Face,Button,Status}.qml %{smooth_words} %{smooth_source}/crates/compose/res/{icons,fraunces-medium}.ttf -t $d
 done
 install -Dm755 %{smooth_source}/packaging/fedora/smooth-login -t %{buildroot}/usr/bin
 install -Dm644 %{smooth_source}/packaging/fedora/smooth-login-back.service -t %{buildroot}/usr/lib/systemd/system
 install -Dm644 %{smooth_source}/packaging/fedora/smooth-login.conf -t %{buildroot}/usr/lib/tmpfiles.d
 install -Dm755 %{smooth_frame} -t %{buildroot}%{_libdir}/qt6/plugins/org.kde.kdecoration3
-install -Dm644 %{smooth_source}/LICENSE -t %{buildroot}/usr/share/licenses/smooth-shell
+install -Dm644 %{smooth_source}/LICENSE %{smooth_source}/crates/compose/res/fraunces-OFL.txt -t %{buildroot}/usr/share/licenses/smooth-shell
 install -Dm644 %{smooth_source}/README.md -t %{buildroot}/usr/share/doc/smooth-shell
 install -d %{buildroot}/usr/share/metainfo
 sed 's/@VERSION@/%{version}/; s/@DATE@/%{smooth_date}/' %{smooth_source}/packaging/fedora/io.github.fursonek.smooth.metainfo.xml > %{buildroot}/usr/share/metainfo/io.github.fursonek.smooth.metainfo.xml
@@ -87,6 +89,7 @@ exit 0
 
 %files
 %license /usr/share/licenses/smooth-shell/LICENSE
+%license /usr/share/licenses/smooth-shell/fraunces-OFL.txt
 %doc /usr/share/doc/smooth-shell/README.md
 /usr/bin/smooth
 /usr/share/applications/io.github.fursonek.smooth.desktop

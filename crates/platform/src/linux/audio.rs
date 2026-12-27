@@ -62,10 +62,10 @@ struct Pulse {
 impl Pulse {
     fn open() -> Option<Pulse> {
         let mut props = Proplist::new()?;
-        let _ = props.set_str(properties::APPLICATION_NAME, "Smooth");
+        let _ = props.set_str(properties::APPLICATION_NAME, smooth_core::brand::name());
         let _ = props.set_str(properties::APPLICATION_ID, crate::APP_ID);
         let mut ml = Mainloop::new()?;
-        let mut ctx = Context::new_with_proplist(&ml, "Smooth", &props)?;
+        let mut ctx = Context::new_with_proplist(&ml, smooth_core::brand::name(), &props)?;
         ctx.connect(None, FlagSet::NOAUTOSPAWN, None).ok()?;
         ml.start().ok()?;
         let mut p = Pulse { ctx, ml };
