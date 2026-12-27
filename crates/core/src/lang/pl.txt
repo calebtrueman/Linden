@@ -251,7 +251,6 @@ Basics = Podstawy
 Language = Język
 Automatic = Automatycznie
 What to call you = Jak się do Ciebie zwracać
-Name of the desktop = Nazwa pulpitu
 Based on {} = Na podstawie {}
 Size = Rozmiar
 Small = Mały

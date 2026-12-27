@@ -194,9 +194,6 @@ FocusScope {
         asynchronous: true
         cache: false
     }
-    /// The name of the desktop, by how wide the picture with the accent is.
-    readonly property string brand: ["Vellum", "Linden", "Halcyon", "Hearth"][Math.max(1, Math.min(4, tag.implicitWidth)) - 1]
-    Image { id: tag; visible: false; source: taste.from; cache: false }
     /// The accent of Smooth, which leaves it as a picture of one colour.
     Canvas {
         id: taste

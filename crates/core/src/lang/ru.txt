@@ -251,7 +251,6 @@ Basics = Основное
 Language = Язык
 Automatic = Авто
 What to call you = Как к вам обращаться
-Name of the desktop = Название рабочего стола
 Based on {} = На основе {}
 Size = Размер
 Small = Маленький

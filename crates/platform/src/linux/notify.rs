@@ -246,7 +246,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
             let want = INSTEAD.load(Relaxed) && server.is_some();
             if want && quiet.is_none() {
                 let none: std::collections::HashMap<&str, Value> = Default::default();
-                let r = c.call_method(Some(SERVER), PATH, Some(SERVER), "Inhibit", &(crate::APP_ID, format!("Shown by {}", smooth_core::brand::name()), none));
+                let r = c.call_method(Some(SERVER), PATH, Some(SERVER), "Inhibit", &(crate::APP_ID, format!("Shown by {}", smooth_core::brand::NAME), none));
                 quiet = r.ok().and_then(|m| m.body().deserialize().ok());
             } else if let (false, Some(k)) = (want, quiet) {
                 let _ = c.call_method(Some(SERVER), PATH, Some(SERVER), "UnInhibit", &(k,));

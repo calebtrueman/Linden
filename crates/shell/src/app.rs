@@ -1214,8 +1214,6 @@ impl App {
     /// Everything about how it looks: language, colours, motion.
     pub fn look(&mut self) {
         let (cfg, sys) = (&self.st.cfg, self.st.look);
-        #[cfg(not(windows))]
-        smooth_core::brand::choose(cfg.general.brand);
         smooth_core::i18n::set_language(smooth_core::i18n::resolve(&cfg.general.language, sys.language));
         smooth_core::i18n::set_typed(&util::typed_languages());
         self.gfx.shared.set_locale(smooth_core::i18n::tag());
@@ -1963,7 +1961,7 @@ impl App {
     fn word(&mut self, what: &str, how: &str) {
         let n = notify::Note {
             id: 0,
-            app: smooth_core::brand::name().into(),
+            app: smooth_core::brand::NAME.into(),
             aumid: String::new(),
             title: what.into(),
             body: how.into(),
@@ -1983,7 +1981,7 @@ impl App {
     pub fn say(&mut self, title: &str, body: &str) {
         let n = notify::Note {
             id: 0,
-            app: smooth_core::brand::name().into(),
+            app: smooth_core::brand::NAME.into(),
             aumid: String::new(),
             title: title.into(),
             body: body.into(),
@@ -2235,15 +2233,11 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
-        if was.look != now.look || was.general.language != now.general.language || was.general.brand != now.general.brand {
+        if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
             }
             self.look();
-            if was.general.brand != now.general.brand {
-                // It stands among the programs as well.
-                self.refresh_apps();
-            }
             if was.look.glass != now.look.glass {
                 self.wallpaper();
             }

@@ -146,12 +146,12 @@ fn ask(text: &str) -> bool {
         let mut s = String::new();
         return std::io::stdin().read_line(&mut s).is_ok() && s.trim().eq_ignore_ascii_case("y");
     }
-    Command::new("kdialog").args(["--title", brand::name(), "--yesno", text]).status().is_ok_and(|s| s.success())
+    Command::new("kdialog").args(["--title", brand::NAME, "--yesno", text]).status().is_ok_and(|s| s.success())
 }
 
 pub fn failed(e: &Error) {
-    eprintln!("{}: {e}", brand::name());
+    eprintln!("{}: {e}", brand::NAME);
     if std::env::var_os("SMOOTH_TEST").is_none() {
-        let _ = Command::new("kdialog").args(["--title", brand::name(), "--error", &e.message()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = Command::new("kdialog").args(["--title", brand::NAME, "--error", &e.message()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
 }

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Vellum: give the shortcuts back
+Name=Linden: give the shortcuts back
 Comment=Restores the panels and shortcuts of Plasma if the shell was cut off by the end of the last session
 Exec=/usr/bin/smooth --tidy
 TryExec=/usr/bin/smooth

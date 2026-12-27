@@ -253,7 +253,6 @@ Basics = 기본 설정
 Language = 언어
 Automatic = 자동
 What to call you = 호칭
-Name of the desktop = 데스크톱 이름
 Based on {} = {} 기반
 Size = 크기
 Small = 작게

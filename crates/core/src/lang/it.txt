@@ -251,7 +251,6 @@ Basics = Base
 Language = Lingua
 Automatic = Automatico
 What to call you = Come chiamarti
-Name of the desktop = Nome del desktop
 Based on {} = Basato su {}
 Size = Dimensioni
 Small = Piccola

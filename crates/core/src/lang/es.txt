@@ -254,7 +254,6 @@ Basics = Aspectos básicos
 Language = Idioma
 Automatic = Automático
 What to call you = Cómo quieres que te llame
-Name of the desktop = Nombre del escritorio
 Based on {} = Basado en {}
 Size = Tamaño
 Small = Pequeño

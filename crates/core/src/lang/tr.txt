@@ -254,7 +254,6 @@ Basics = Temel ayarlar
 Language = Dil
 Automatic = Otomatik
 What to call you = Size nasıl hitap edelim
-Name of the desktop = Masaüstünün adı
 Based on {} = {} temel alınmıştır
 Size = Boyut
 Small = Küçük

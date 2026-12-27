@@ -150,8 +150,6 @@ pub struct General {
     /// `auto`, or the code of one of the languages in `i18n`.
     pub language: String,
     pub name: String,
-    /// What the desktop calls itself. Only used on Linux.
-    pub brand: crate::brand::Brand,
     pub size: Size,
     pub replace_taskbar: bool,
     pub win_key: bool,
@@ -309,7 +307,6 @@ impl Default for General {
         Self {
             language: crate::i18n::AUTO.into(),
             name: String::new(),
-            brand: Default::default(),
             size: Size::Normal,
             replace_taskbar: true,
             win_key: true,

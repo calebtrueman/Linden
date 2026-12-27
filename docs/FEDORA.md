@@ -21,7 +21,7 @@ ends it, `smooth --restore` brings the panel back whatever happened, and `sudo d
 
 ## As the whole shell
 
-After installing the package there is a second session on the login screen: choose **Vellum** instead of *Plasma*. In it
+After installing the package there is a second session on the login screen: choose **Linden** instead of *Plasma*. In it
 `plasmashell` does not run at all, and Smooth does its work:
 
 - the **wallpaper**, one for each screen. The first time it is the one you had; change it in *System Settings* as before.
@@ -35,8 +35,7 @@ After installing the package there is a second session on the login screen: choo
 Plasma's *Welcome Center* does not open in this session, neither at the first login nor after an update. Nor do its requests for
 donations and for its addition to the browser.
 
-**The name is yours to choose**: Vellum, Linden, Halcyon or Hearth, under *Settings → General*. It changes at once, on the login screen
-too. Files, folders, the package and its commands keep the name of the project this is based on, Smooth.
+**On Fedora it is called Linden.** Files, folders, the package and its commands keep the name of the project this is based on, Smooth.
 
 **Panels float beside the bar** here, so what you clicked stays in reach and a second click closes them. *Settings → Bar* has the way of
 Windows, where they grow out of the bar. The clock opens a calendar of its own; the pill opens the home panel.

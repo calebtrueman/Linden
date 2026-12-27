@@ -254,7 +254,6 @@ Basics = 基本设置
 Language = 语言
 Automatic = 自动
 What to call you = 你的称呼
-Name of the desktop = 桌面名称
 Based on {} = 基于 {}
 Size = 大小
 Small = 小

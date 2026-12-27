@@ -232,11 +232,9 @@ pub fn leave(p: &Picture, w: u32, h: u32) {
         leave_as(".png", &b);
     }
 }
-/// The accent goes there as a picture of one colour: nothing else can be read without running it. How wide it is tells the name
-/// on show, one point for the first.
+/// The accent goes there as a picture of one point: nothing else can be read without running it.
 pub fn leave_accent(c: smooth_core::color::Color) {
-    let w = smooth_core::brand::index() as u32 + 1;
-    if let Ok(b) = crate::image::png(&Pixels { w, h: 1, bgra: [c.b, c.g, c.r, 1.0].map(|v| (v * 255.0).round() as u8).repeat(w as usize) }) {
+    if let Ok(b) = crate::image::png(&Pixels { w: 1, h: 1, bgra: [c.b, c.g, c.r, 1.0].map(|v| (v * 255.0).round() as u8).to_vec() }) {
         leave_as(".accent.png", &b);
     }
 }

@@ -254,7 +254,6 @@ Basics = 基本
 Language = 語言
 Automatic = 自動
 What to call you = 如何稱呼你
-Name of the desktop = 桌面名稱
 Based on {} = 以 {} 為基礎
 Size = 大小
 Small = 小

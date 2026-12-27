@@ -252,7 +252,6 @@ Basics = Alapok
 Language = Nyelv
 Automatic = Automatikus
 What to call you = Hogyan szólítson?
-Name of the desktop = Az asztali környezet neve
 Based on {} = Alapja: {}
 Size = Méret
 Small = Kicsi

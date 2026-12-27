@@ -45,7 +45,7 @@ quick settings of KDE Plasma. It is a floating bar of glass islands, with one
 pill in the middle that grows into whatever you need. The panel comes back as
 soon as Smooth ends, whatever the reason.
 
-Choose "Vellum" instead of "Plasma" on the login screen, and it is the whole
+Choose "Linden" instead of "Plasma" on the login screen, and it is the whole
 shell: with the wallpaper, the icons on the desktop and the notifications.
 
 %install
