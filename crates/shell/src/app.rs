@@ -377,6 +377,9 @@ impl App {
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
+        // Pictures were decoded and lists were read, and the heap keeps the room they took.
+        #[cfg(not(windows))]
+        a.after(Tick::Trim, 8000);
         a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
@@ -951,8 +954,11 @@ impl App {
                 let Some(v) = active_levels(self.listening.is_some(), playing, v) else { return };
                 st.levels = v;
                 let flat = v == [0.0; os::audio::BANDS];
+                // The loudness comes 30 times a second. Windows glides from one to the next by itself; where we paint, that
+                // would be twice the work for as long as music plays.
+                let time = if cfg!(windows) { Duration::from_millis(60) } else { Duration::ZERO };
                 for s in self.screens.iter().filter(|s| flat || s.has_wave()) {
-                    s.levels(&v, Duration::from_millis(60));
+                    s.levels(&v, time);
                 }
             }
             Msg::Sound(s) => {

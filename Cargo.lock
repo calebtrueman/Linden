@@ -1848,6 +1848,7 @@ version = "0.6.0"
 name = "smooth-platform"
 version = "0.6.0"
 dependencies = [
+ "blocking",
  "image",
  "jxl-oxide",
  "libc",
