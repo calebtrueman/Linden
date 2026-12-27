@@ -56,6 +56,14 @@ RestartMode=direct
 EOF2
     systemctl daemon-reload
     systemctl enable --force sddm.service || { back; exit 1; }
+    # SDDM has not seen anybody yet, and would offer the first session of the alphabet.
+    state=/var/lib/sddm/state.conf
+    if [ -d "${state%/*}" ] && [ ! -e "$state" ]; then
+        printf '[Last]\nSession=/usr/share/wayland-sessions/smooth.desktop\n' >"$state"
+        [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != root ] && echo "User=$SUDO_USER" >>"$state"
+        chown sddm:sddm "$state"
+        restorecon "$state" 2>/dev/null
+    fi
     echo "The next start of the computer shows the login screen of Smooth. Back: sudo smooth-login off"
     ;;
 off)
