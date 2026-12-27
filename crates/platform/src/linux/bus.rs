@@ -14,6 +14,10 @@ const PATIENCE: Duration = Duration::from_secs(6);
 
 /// A connection of one's own, for those who listen: a slow listener holds up nobody else.
 pub fn new(system: bool) -> Option<Connection> {
+    // Each thread of this pool looks around twice a second for ever. It is needed only for a moment while a connection is
+    // made, and one thread is enough for that.
+    static FEW: std::sync::Once = std::sync::Once::new();
+    FEW.call_once(|| blocking::set_max_blocking_threads(std::num::NonZeroUsize::MIN));
     let b = if system { Builder::system() } else { Builder::session() };
     b.ok()?.method_timeout(PATIENCE).build().ok()
 }

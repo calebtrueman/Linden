@@ -140,6 +140,21 @@ fn spring(from: f32, to: f32, speed: f32, omega: f32, zeta: f32, t: f32) -> (f32
     }
 }
 
+/// Steps too small to be seen are left out, so that the slow end of a movement is not painted again and again. Between
+/// large numbers, which are pixels, a step is a sixteenth of one; small ones are sizes and strengths.
+fn step(v: f32, way: f32) -> f32 {
+    let n = if way.abs() > 4.0 { 16.0 } else { 4096.0 };
+    (v * n).round() / n
+}
+/// How close to its end a movement is over.
+fn close(way: f32) -> f32 {
+    if way.abs() > 4.0 {
+        0.03
+    } else {
+        0.001
+    }
+}
+
 impl Run {
     fn value(&self, own: &Node, clock: &Clock) -> f32 {
         match self {
@@ -156,11 +171,11 @@ impl Run {
                 let t = t.as_secs_f32();
                 // What is left can only be less than this.
                 let reach = ((from - to).abs() + speed.abs() / omega) * (-zeta.min(1.0) * omega * t).exp() * (1.0 + omega * t);
-                if reach < 0.001 {
+                if reach < close(from - to) {
                     return *to;
                 }
                 clock.wake(clock.now);
-                spring(*from, *to, *speed, *omega, *zeta, t).0
+                step(spring(*from, *to, *speed, *omega, *zeta, t).0, from - to)
             }
             Run::Keys { start, time, keys, forever } => {
                 let Some(t) = clock.now.checked_duration_since(*start) else {
@@ -186,7 +201,7 @@ impl Run {
                 } else {
                     clock.wake(clock.now);
                 }
-                a.1 + (b.1 - a.1) * b.2.at((k - a.0) / (b.0 - a.0))
+                step(a.1 + (b.1 - a.1) * b.2.at((k - a.0) / (b.0 - a.0)), b.1 - a.1)
             }
         }
     }
@@ -947,6 +962,22 @@ mod tests {
         // It still moves on for a moment before it turns round.
         assert!(later(&v, at::X, 5).0 > before - 2.0);
         assert_eq!(later(&v, at::X, 5000).0, 0.0);
+    }
+    #[test]
+    fn the_end_of_a_movement_is_not_painted_for_ever() {
+        let c = Compositor::new().unwrap();
+        let v = c.CreateSpriteVisual().unwrap();
+        let a = c.CreateSpringScalarAnimation().unwrap();
+        a.SetDampingRatio(1.0).unwrap();
+        a.SetPeriod(span(50)).unwrap();
+        a.SetFinalValue(&IReference(600.3)).unwrap();
+        v.StartAnimation(h!("Offset.X"), &a).unwrap();
+        let x: Vec<f32> = (0..120).map(|i| later(&v, at::X, i * 16).0).collect();
+        let new = |r: std::ops::Range<usize>| x[r].windows(2).filter(|w| w[0] != w[1]).count();
+        assert!(new(0..20) == 19 && new(20..120) < 30, "{x:?}");
+        // It ends exactly where it should, and gets there without a jump.
+        assert_eq!(later(&v, at::X, 1500), (600.3, None));
+        assert!(x[20..].windows(2).all(|w| (w[1] - w[0]).abs() < 12.0) && x[40..].windows(2).all(|w| (w[1] - w[0]).abs() < 0.2), "{x:?}");
     }
     #[test]
     fn nothing_happens_between_the_steps_of_a_caret() {

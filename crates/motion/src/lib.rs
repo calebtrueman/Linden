@@ -151,10 +151,16 @@ pub struct Motion {
 
 impl Motion {
     fn k(&self) -> f32 {
-        match self.speed {
+        let k = match self.speed {
             Speed::Relaxed => 0.72,
             Speed::Normal => 1.0,
             Speed::Snappy => 1.4,
+        };
+        // The same springs were felt to be slow on Linux. A fifth quicker, they swing as before.
+        if cfg!(windows) {
+            k
+        } else {
+            k * 1.2
         }
     }
     fn spring(&self, omega: f32, zeta: f32) -> Option<Spring> {

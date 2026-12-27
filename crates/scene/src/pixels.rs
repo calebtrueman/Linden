@@ -70,15 +70,15 @@ impl Surface {
         self.small.borrow_mut().clear();
         crate::mark();
     }
-    /// Paint anew at this size, starting from nothing.
+    /// Paint anew at this size, starting from nothing. Often it looks the same as before; then nothing has changed, and
+    /// neither we nor the compositor have a picture to make.
     pub fn repaint(&self, w: u32, h: u32, paint: impl FnOnce(&mut [u32])) {
-        let mut d = self.data.borrow_mut();
-        d.clear();
-        d.resize((w * h) as usize, 0);
-        d.shrink_to_fit();
-        self.size.set((w, h));
+        let mut d = vec![0; (w * h) as usize];
         paint(&mut d);
-        drop(d);
+        if self.size.replace((w, h)) == (w, h) && *self.data.borrow() == d {
+            return;
+        }
+        self.data.replace(d);
         self.touch();
     }
     pub fn size(&self) -> (u32, u32) {
@@ -346,6 +346,20 @@ mod tests {
         assert!((sum as f32 / (121.0 * 255.0) - 1.0).abs() < 0.05);
         assert!(d[20 * w + 20] >> 24 > 180 && d[20 * w + 12] >> 24 > 20);
         assert_eq!(d[20 * w + 13], d[13 * w + 20]);
+    }
+    #[test]
+    fn what_looks_the_same_has_not_changed() {
+        let s = Surface::new(0, 0, vec![]);
+        s.repaint(2, 1, |d| d[0] = 7);
+        let (v, n) = (s.version(), crate::changes());
+        s.repaint(2, 1, |d| d[0] = 7);
+        assert_eq!((s.version(), crate::changes()), (v, n));
+        // The same pixels in another shape, and other pixels.
+        s.repaint(1, 2, |d| d[0] = 7);
+        assert!(s.version() > v && s.size() == (1, 2));
+        let v = s.version();
+        s.repaint(1, 2, |d| d[1] = 7);
+        assert!(s.version() > v && *s.data() == [0, 7]);
     }
     #[test]
     fn halves_are_the_mean() {

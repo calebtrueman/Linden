@@ -33,3 +33,4 @@ wayland-protocols = { version = "0.32", features = ["client", "staging", "unstab
 wayland-protocols-plasma = { version = "0.3", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 zbus = "5"
+blocking = "1.7"

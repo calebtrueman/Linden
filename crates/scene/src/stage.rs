@@ -382,6 +382,8 @@ impl Walk<'_> {
         })
     }
     fn push(&mut self, paint: Paint, area: IRect, opacity: f32, cuts: Vec<(Round, bool)>) {
+        // A screen has no more shades than this, and what looks the same is not painted again.
+        let opacity = (opacity * 512.0).round() / 512.0;
         let bounds = cuts.iter().filter(|c| !c.1).fold(area.and(self.screen), |b, c| b.and(c.0.bounds()));
         if bounds.empty() || opacity <= 0.002 {
             return;

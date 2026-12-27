@@ -159,8 +159,11 @@ impl Wave {
         let b = gfx.compositor.CreateColorBrushWithColor(ui_color(col))?;
         self.shapes.iter().try_for_each(|s| s.SetFillBrush(&b))
     }
-    /// Loudness of each bar, 0–1; it is reached in `time`.
+    /// Loudness of each bar, 0–1; it is reached in `time`, without any at once.
     pub fn set(&self, levels: &[f32; 5], time: Duration) -> Result<()> {
+        if time.is_zero() {
+            return BAR.iter().zip(levels).try_for_each(|(n, v)| self.props.InsertScalar(n, v.clamp(0.0, 1.0)));
+        }
         let c = self.props.Compositor()?;
         for (n, v) in BAR.iter().zip(levels) {
             let a = c.CreateScalarKeyFrameAnimation()?;
