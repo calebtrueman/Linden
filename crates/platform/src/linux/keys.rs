@@ -269,20 +269,29 @@ pub fn start(post: Post<Key>) {
         }
     });
 }
+/// Whether a key does its work again and again while it is held down. A panel would open and close.
+fn goes_on(k: Key) -> bool {
+    matches!(k, Key::VolumeUp | Key::VolumeDown | Key::Switch(_))
+}
 fn listen(again: Sender<Option<Sender<()>>>) {
-    bus::on(false, "type='signal',interface='org.kde.kglobalaccel.Component',member='globalShortcutPressed'", |m| {
-        if let Ok((component, action, _)) = m.body().deserialize::<(String, String, i64)>() {
-            if component == ME {
-                if let Some(a) = actions().into_iter().find(|a| a.id == action) {
-                    if let Key::Switch(_) = a.key {
-                        SWITCHING.store(true, Relaxed);
+    let hear = |rule: &str, held: bool| {
+        bus::on(false, rule, move |m| {
+            if let Ok((component, action, _)) = m.body().deserialize::<(String, String, i64)>() {
+                if component == ME {
+                    if let Some(a) = actions().into_iter().find(|a| a.id == action && (!held || goes_on(a.key))) {
+                        if let Key::Switch(_) = a.key {
+                            SWITCHING.store(true, Relaxed);
+                        }
+                        tell(a.key);
                     }
-                    tell(a.key);
                 }
             }
-        }
-        true
-    });
+            true
+        });
+    };
+    hear("type='signal',interface='org.kde.kglobalaccel.Component',member='globalShortcutPressed'", false);
+    // Plasma tells of a key that stays down in another way.
+    hear("type='signal',interface='org.kde.kglobalaccel.Component',member='globalShortcutRepeated'", true);
     // KWin was started again, and with it whoever hands out the keys.
     let again = Mutex::new(again);
     bus::on(false, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.kde.kglobalaccel'", move |m| {
@@ -324,6 +333,11 @@ pub fn in_switcher(vk: u16) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_held_key_only_repeats_what_goes_on() {
+        assert!(goes_on(Key::VolumeUp) && goes_on(Key::Switch(true)));
+        assert!(!goes_on(Key::Win) && !goes_on(Key::Mute) && !goes_on(Key::App(0, true)));
+    }
     #[test]
     fn nothing_is_registered_twice() {
         for f in [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES] {
