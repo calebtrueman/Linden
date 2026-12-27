@@ -5,8 +5,8 @@ use crate::{desk, Post};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Sender};
-use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Key {
@@ -269,16 +269,24 @@ pub fn start(post: Post<Key>) {
         }
     });
 }
-/// Whether a key does its work again and again while it is held down. A panel would open and close.
-fn goes_on(k: Key) -> bool {
-    matches!(k, Key::VolumeUp | Key::VolumeDown | Key::Switch(_))
+/// Whether a key does its work again while it is held down, this long after the last time. A panel would open and
+/// close, and the windows need a moment each, or nobody could let go at the right one.
+fn goes_on(k: Key, since: Duration) -> bool {
+    match k {
+        Key::VolumeUp | Key::VolumeDown => true,
+        Key::Switch(_) => since >= Duration::from_millis(300),
+        _ => false,
+    }
 }
 fn listen(again: Sender<Option<Sender<()>>>) {
+    let last = Arc::new(Mutex::new(Instant::now()));
     let hear = |rule: &str, held: bool| {
+        let last = last.clone();
         bus::on(false, rule, move |m| {
             if let Ok((component, action, _)) = m.body().deserialize::<(String, String, i64)>() {
                 if component == ME {
-                    if let Some(a) = actions().into_iter().find(|a| a.id == action && (!held || goes_on(a.key))) {
+                    if let Some(a) = actions().into_iter().find(|a| a.id == action && (!held || goes_on(a.key, last.lock().unwrap().elapsed()))) {
+                        *last.lock().unwrap() = Instant::now();
                         if let Key::Switch(_) = a.key {
                             SWITCHING.store(true, Relaxed);
                         }
@@ -335,8 +343,10 @@ mod tests {
     use super::*;
     #[test]
     fn a_held_key_only_repeats_what_goes_on() {
-        assert!(goes_on(Key::VolumeUp) && goes_on(Key::Switch(true)));
-        assert!(!goes_on(Key::Win) && !goes_on(Key::Mute) && !goes_on(Key::App(0, true)));
+        let (soon, later) = (Duration::from_millis(40), Duration::from_millis(400));
+        assert!(goes_on(Key::VolumeUp, soon) && goes_on(Key::Switch(true), later));
+        assert!(!goes_on(Key::Switch(true), soon));
+        assert!(!goes_on(Key::Win, later) && !goes_on(Key::Mute, later) && !goes_on(Key::App(0, true), later));
     }
     #[test]
     fn nothing_is_registered_twice() {
