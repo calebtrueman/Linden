@@ -95,6 +95,8 @@ pub enum Island {
     Status,
     Pill,
     Apps,
+    /// The virtual desktops, as long as there are several. Not on Windows, which has no way to ask about them.
+    Desktops,
     Memory,
     Cpu,
     Disk,
@@ -112,6 +114,8 @@ impl Island {
         Island::Status,
         Island::Pill,
         Island::Apps,
+        #[cfg(not(windows))]
+        Island::Desktops,
         Island::Memory,
         Island::Cpu,
         Island::Disk,
@@ -123,6 +127,11 @@ impl Island {
         Island::Tray,
         Island::ShowDesktop,
     ];
+    /// Those that came later, for everybody who has arranged their bar before.
+    #[cfg(not(windows))]
+    const LATER: &'static [Island] = &[Island::Desktops];
+    #[cfg(windows)]
+    const LATER: &'static [Island] = &[];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
@@ -185,6 +194,9 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
+    /// Those of `Island::LATER` that were put into the order once. Whoever takes one out does not get it again.
+    #[serde(default)]
+    pub offered: Vec<Island>,
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
@@ -223,6 +235,19 @@ impl Bar {
 }
 
 impl Bar {
+    /// Put islands that are new since the last time next to the apps. The others keep their order.
+    fn offer(&mut self) {
+        for i in Island::LATER {
+            if self.offered.contains(i) {
+                continue;
+            }
+            self.offered.push(*i);
+            if !self.order.contains(i) {
+                let at = self.order.iter().position(|o| *o == Island::Apps).unwrap_or(self.order.len());
+                self.order.insert(at, *i);
+            }
+        }
+    }
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
 }
@@ -338,9 +363,10 @@ impl Default for Look {
 impl Default for Bar {
     fn default() -> Self {
         use Island::*;
-        Self {
+        let mut b = Self {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            offered: vec![],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             // What was clicked stays where it is, so a second click closes the panel.
@@ -357,7 +383,9 @@ impl Default for Bar {
             icons: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],
-        }
+        };
+        b.offer();
+        b
     }
 }
 impl Default for Home {
@@ -456,6 +484,7 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        self.bar.offer();
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -520,6 +549,20 @@ mod tests {
         c.bar.toggle_tray_pin("app:chat:1");
         assert_eq!(c.bar.order.last(), Some(&Island::Tray));
         assert_eq!(c.bar.order.iter().filter(|i| **i == Island::Tray).count(), 1);
+    }
+    #[cfg(not(windows))]
+    #[test]
+    fn a_new_island_comes_once_and_disturbs_nothing() {
+        use Island::*;
+        let mut c = Config::parse("[bar]\norder = [\"ai\", \"apps\", \"pill\", \"status\", \"show-desktop\"]");
+        assert_eq!(c.bar.order, [Ai, Desktops, Apps, Pill, Status, ShowDesktop]);
+        // Taken out, it stays out.
+        c.bar.order.retain(|i| *i != Desktops);
+        let again = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(again.bar.order, [Ai, Apps, Pill, Status, ShowDesktop]);
+        assert!(Config::parse("").bar.order.contains(&Desktops));
+        // Whoever put it somewhere else finds it there.
+        assert_eq!(Config::parse("[bar]\norder = [\"desktops\", \"status\", \"pill\", \"apps\"]").bar.order, [Desktops, Status, Pill, Apps]);
     }
     #[test]
     fn languages_round_trip() {

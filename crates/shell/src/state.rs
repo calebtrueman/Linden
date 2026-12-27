@@ -47,6 +47,9 @@ pub enum What {
     Tip(String),
     Settings(Page),
     Welcome(u8),
+    /// Ways to leave, or the question before one of them.
+    #[cfg(not(windows))]
+    Leave(Option<Session>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +86,12 @@ pub enum Menu {
     File(String),
     Bar,
     Power,
+    /// Of a virtual desktop, by its id.
+    #[cfg(not(windows))]
+    Space(String),
+    /// Where these windows can go.
+    #[cfg(not(windows))]
+    Send(Vec<isize>),
     /// The languages to choose from.
     Language,
     /// Choices for a screen, by its name, and for a kind of file.
@@ -280,6 +289,21 @@ pub enum Act {
     Setup(os::setup::Cmd),
     Result(usize),
     Session(Session),
+    /// The same without asking.
+    #[cfg(not(windows))]
+    Leave(Session),
+    /// Every window and every desktop at a glance.
+    #[cfg(not(windows))]
+    Overview,
+    /// Go to a virtual desktop, add one, remove one.
+    #[cfg(not(windows))]
+    Space(String),
+    #[cfg(not(windows))]
+    NewSpace,
+    #[cfg(not(windows))]
+    RemoveSpace(String),
+    #[cfg(not(windows))]
+    Send(Vec<isize>, os::desk::To),
     Wifi(bool),
     RefreshWifi,
     Bluetooth(bool),
@@ -447,6 +471,12 @@ pub struct State {
     pub active: isize,
     pub attention: HashSet<isize>,
     pub tasks: Vec<Task>,
+    /// The virtual desktops.
+    #[cfg(not(windows))]
+    pub spaces: Vec<os::desk::Space>,
+    /// The programs that were open, on whatever desktop, when the question came whether to leave.
+    #[cfg(not(windows))]
+    pub open_apps: Vec<String>,
     pub order: Vec<String>,
     pub taskbar_pins: Vec<String>,
     /// The same pins as Windows keeps them.
@@ -549,6 +579,10 @@ impl State {
             attention: Default::default(),
             agents: None,
             tasks: vec![],
+            #[cfg(not(windows))]
+            spaces: vec![],
+            #[cfg(not(windows))]
+            open_apps: vec![],
             order: vec![],
             taskbar_pins: vec![],
             shortcuts: vec![],

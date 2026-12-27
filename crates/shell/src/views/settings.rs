@@ -209,6 +209,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Tray => tr("Tray icons"),
         Island::Pill => tr("Pill"),
         Island::Apps => tr("Apps"),
+        Island::Desktops => tr("Virtual desktops"),
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
         Island::Disk => tr("Disks"),
@@ -294,7 +295,8 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
                 let on = cfg.bar.order.contains(&i);
-                l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
+                let about = if i == Island::Desktops { tr("Shown while there is more than one") } else { "" };
+                l.switch(island_name(i), about, on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
@@ -378,6 +380,15 @@ fn rows(l: &mut List, p: Page) {
                 |c| c.general.clips_key ^= true,
             );
             l.section(tr("All shortcuts"));
+            // Some of them are those of KWin, which nobody would find otherwise.
+            let desktops = [
+                ("Win + Tab", tr("All windows")),
+                ("Win + Ctrl + ← →", tr("Go to the next desktop")),
+                ("Win + Ctrl + Shift + ← →", tr("Take the window along")),
+                ("Win + Ctrl + D", tr("New desktop")),
+                ("Ctrl + Alt + Del", tr("Power")),
+            ];
+            let desktops = desktops.into_iter().filter(|_| st.shell);
             for (k, t) in [
                 ("Win", tr("Start and search")),
                 ("Win + 1…9", tr("Open or switch to an app on the bar")),
@@ -390,7 +401,10 @@ fn rows(l: &mut List, p: Page) {
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),
                 ("Esc", tr("Close")),
-            ] {
+            ]
+            .into_iter()
+            .chain(desktops)
+            {
                 if cfg!(not(windows)) && k == "Ctrl + ↵" {
                     continue;
                 }

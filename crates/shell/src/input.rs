@@ -615,6 +615,10 @@ impl App {
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
+        #[cfg(not(windows))]
+        if matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Desktops))) {
+            return self.turn_desktop(delta);
+        }
         if bar {
             // Fine wheels send many small steps.
             self.turned += delta;
@@ -632,6 +636,24 @@ impl App {
         self.hover = None;
         self.point(n, Some((x, y)));
         self.point_clip();
+    }
+    /// The wheel over the desktops goes to the next one.
+    #[cfg(not(windows))]
+    fn turn_desktop(&mut self, delta: i32) {
+        // One swipe on a touchpad sends many steps, and means one desktop.
+        if self.flipped.is_some_and(|t| t.elapsed() < Duration::from_millis(250)) {
+            self.turned = 0;
+            return;
+        }
+        self.turned += delta;
+        if self.turned.abs() >= 120 {
+            let by = -self.turned.signum() as isize;
+            self.turned = 0;
+            if let Some(id) = crate::views::spaces::next(&self.st, by) {
+                self.flipped = Some(Instant::now());
+                self.go_to_space(&id);
+            }
+        }
     }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
@@ -833,6 +855,8 @@ impl App {
                 }
                 return;
             }
+            #[cfg(not(windows))]
+            VK_RETURN if self.focus.is_none() && matches!(self.panel(), Some(What::Leave(Some(_)))) => return self.confirm_leaving(),
             VK_RETURN if self.focus.is_none() => {
                 if searching {
                     let hit = self.st.results.get(self.st.selected).cloned();
@@ -1095,6 +1119,12 @@ impl App {
                 self.choose(if back { -1 } else { 1 });
             }
             Key::Native(k, shift) => self.native(VIRTUAL_KEY(k), shift),
+            #[cfg(not(windows))]
+            Key::Overview => self.act(Act::Overview, self.keyboard()),
+            #[cfg(not(windows))]
+            Key::NewDesktop => self.act(Act::NewSpace, self.keyboard()),
+            #[cfg(not(windows))]
+            Key::Leave => toggle(self, What::Leave(None), false),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
                 let to = self.st.switch.get(self.st.selected).copied();

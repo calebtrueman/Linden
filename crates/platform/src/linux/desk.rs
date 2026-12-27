@@ -82,6 +82,30 @@ pub const FULLSCREEN: u32 = 0x8;
 pub const ATTENTION: u32 = 0x80;
 pub const SKIP_TASKBAR: u32 = 0x1000;
 
+/// A virtual desktop.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Space {
+    pub id: String,
+    pub name: String,
+    /// It is the one on the screen.
+    pub here: bool,
+    /// There are windows on it.
+    pub used: bool,
+}
+enum Awaited {
+    Go,
+    /// These windows go there, the user stays.
+    Take(Vec<isize>),
+}
+/// Where windows can be sent.
+#[derive(Clone, Debug, PartialEq)]
+pub enum To {
+    Space(String),
+    /// One that has yet to be made.
+    New,
+    Everywhere,
+}
+
 #[derive(Default)]
 pub struct World {
     outputs: Vec<Output>,
@@ -92,6 +116,10 @@ pub struct World {
     order: Vec<String>,
     order_next: Vec<String>,
     desktop: Vec<String>,
+    spaces: Vec<Space>,
+    handles: HashMap<String, desktop::OrgKdePlasmaVirtualDesktop>,
+    /// What to do with the desktop that was asked for, once it is there.
+    awaited: Option<Awaited>,
     front: isize,
     last_id: isize,
     showing_desktop: bool,
@@ -112,6 +140,7 @@ struct St {
 /// What is asked of the compositor from other threads.
 #[derive(Default)]
 struct Tools {
+    desktops: Option<desktops::OrgKdePlasmaVirtualDesktopManagement>,
     windows: Option<windows_of::OrgKdePlasmaWindowManagement>,
     activation: Option<activation::XdgActivationV1>,
     fake: Option<fake::OrgKdeKwinFakeInput>,
@@ -364,6 +393,75 @@ pub fn read_all(from: OwnedFd, limit: usize) -> Option<Vec<u8>> {
         }
     }
 }
+
+// Virtual desktops.
+
+/// All of them, in their order.
+pub fn spaces() -> Vec<Space> {
+    let Some(d) = desk() else { return vec![] };
+    let w = d.lock();
+    let used = |id: &String| w.windows.values().any(|x| x.ready && x.state & SKIP_TASKBAR == 0 && x.desktops.contains(id));
+    w.spaces.iter().map(|s| Space { here: w.desktop.contains(&s.id), used: used(&s.id), ..s.clone() }).collect()
+}
+/// Show this one.
+pub fn go_to(id: &str) {
+    let Some(d) = desk() else { return };
+    if let Some(one) = d.lock().handles.get(id) {
+        one.request_activate();
+    }
+    d.flush();
+}
+/// Add one at the end and go there.
+pub fn add_space() {
+    ask_for_space(Awaited::Go);
+}
+fn ask_for_space(then: Awaited) {
+    let (Some(d), Some(m)) = (desk(), tools().desktops.clone()) else { return };
+    let n = {
+        let mut w = d.lock();
+        w.awaited = Some(then);
+        w.spaces.len()
+    };
+    m.request_create_virtual_desktop(String::new(), n as u32);
+    d.flush();
+}
+/// Its windows move to the one next to it.
+pub fn remove_space(id: &str) {
+    if let (Some(d), Some(m)) = (desk(), tools().desktops.clone()) {
+        m.request_remove_virtual_desktop(id.into());
+        d.flush();
+    }
+}
+/// Take windows to another desktop, away from where they are.
+pub fn send(windows: &[isize], to: &To) {
+    match to {
+        To::New => ask_for_space(Awaited::Take(windows.to_vec())),
+        To::Space(id) => take(windows, Some(id)),
+        To::Everywhere => take(windows, None),
+    }
+}
+/// `None`: a window that is on no desktop in particular is on all of them.
+fn take(windows: &[isize], to: Option<&str>) {
+    let Some(d) = desk() else { return };
+    for w in windows.iter().filter_map(|h| window(*h)) {
+        let Some(p) = w.proxy.filter(|p| p.version() >= 8) else { continue };
+        if let Some(id) = to.filter(|id| !w.desktops.iter().any(|d| d == id)) {
+            p.request_enter_virtual_desktop(id.into());
+        }
+        for old in w.desktops.iter().filter(|d| Some(d.as_str()) != to) {
+            p.request_leave_virtual_desktop(old.clone());
+        }
+    }
+    d.flush();
+}
+/// Every window somebody may be working in, on whatever desktop.
+pub fn all_windows() -> Vec<Window> {
+    let Some(d) = desk() else { return vec![] };
+    let mut v: Vec<Window> = d.lock().windows.values().filter(|w| w.ready && w.state & SKIP_TASKBAR == 0 && !w.title.is_empty()).cloned().collect();
+    v.sort_by_key(|w| w.id);
+    v
+}
+
 /// Hide all windows, or bring them back.
 pub fn toggle_desktop() -> bool {
     let Some(d) = desk() else { return false };
@@ -515,7 +613,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for St {
                         r.bind::<output_order::KdeOutputOrderV1, _, _>(name, 1, qh, ());
                     }
                     "org_kde_plasma_virtual_desktop_management" => {
-                        r.bind::<desktops::OrgKdePlasmaVirtualDesktopManagement, _, _>(name, v(2), qh, ());
+                        tools().desktops = Some(r.bind(name, v(2), qh, ()));
                     }
                     "org_kde_plasma_window_management" => {
                         let w: windows_of::OrgKdePlasmaWindowManagement = r.bind(name, v(18), qh, ());
@@ -619,10 +717,31 @@ impl Dispatch<idled::ExtIdleNotificationV1, ()> for St {
 impl Dispatch<desktops::OrgKdePlasmaVirtualDesktopManagement, ()> for St {
     fn event(_: &mut St, m: &desktops::OrgKdePlasmaVirtualDesktopManagement, e: desktops::Event, _: &(), _: &Connection, qh: &QueueHandle<St>) {
         match e {
-            desktops::Event::DesktopCreated { desktop_id, .. } => {
-                m.get_virtual_desktop(desktop_id.clone(), qh, desktop_id);
+            desktops::Event::DesktopCreated { desktop_id, position } => {
+                let one = m.get_virtual_desktop(desktop_id.clone(), qh, desktop_id.clone());
+                let mut w = world();
+                w.spaces.retain(|s| s.id != desktop_id);
+                let at = (position as usize).min(w.spaces.len());
+                w.spaces.insert(at, Space { id: desktop_id.clone(), ..Default::default() });
+                w.handles.insert(desktop_id.clone(), one.clone());
+                let then = w.awaited.take();
+                drop(w);
+                match then {
+                    Some(Awaited::Go) => one.request_activate(),
+                    // A thread of its own: this one has to read on meanwhile.
+                    Some(Awaited::Take(v)) => crate::util::thread("take along", move || take(&v, Some(&desktop_id))),
+                    None => {}
+                }
+                tell(Change::List);
             }
-            desktops::Event::DesktopRemoved { desktop_id } => world().desktop.retain(|d| *d != desktop_id),
+            desktops::Event::DesktopRemoved { desktop_id } => {
+                let mut w = world();
+                w.desktop.retain(|d| *d != desktop_id);
+                w.spaces.retain(|s| s.id != desktop_id);
+                w.handles.remove(&desktop_id);
+                drop(w);
+                tell(Change::List);
+            }
             _ => {}
         }
     }
@@ -630,6 +749,12 @@ impl Dispatch<desktops::OrgKdePlasmaVirtualDesktopManagement, ()> for St {
 impl Dispatch<desktop::OrgKdePlasmaVirtualDesktop, String> for St {
     fn event(_: &mut St, _: &desktop::OrgKdePlasmaVirtualDesktop, e: desktop::Event, id: &String, _: &Connection, _: &QueueHandle<St>) {
         match e {
+            desktop::Event::Name { name } => {
+                if let Some(s) = world().spaces.iter_mut().find(|s| s.id == *id) {
+                    s.name = name;
+                }
+                tell(Change::List);
+            }
             desktop::Event::Activated => {
                 let mut w = world();
                 if !w.desktop.contains(id) {

@@ -184,6 +184,12 @@ pub struct App {
     pub switch_cursor: Option<(i32, i32)>,
     /// Parts of a wheel step not used yet.
     pub turned: i32,
+    /// When the wheel last went to another desktop.
+    #[cfg(not(windows))]
+    pub flipped: Option<Instant>,
+    /// When the question whether to leave came, or Enter was last pressed at it.
+    #[cfg(not(windows))]
+    pub entered: Instant,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -316,6 +322,10 @@ impl App {
             switch_cursor: None,
             key_used: false,
             turned: 0,
+            #[cfg(not(windows))]
+            flipped: None,
+            #[cfg(not(windows))]
+            entered: Instant::now(),
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
@@ -616,7 +626,10 @@ impl App {
             Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
-                if self.soft {
+                if self.soft && self.shown.menu.is_some() {
+                    // The pointer is on the menu of what it was on.
+                    self.after(Tick::Unhover, 260);
+                } else if self.soft {
                     self.close(false);
                 }
             }
@@ -745,7 +758,7 @@ impl App {
                 // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
                 let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
                 // What is in the middle of the screen is a window of its own, and stays next to the others.
-                if !on && !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(in_the_middle) {
+                if !on && !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(stays) {
                     self.close(false);
                 } else if !on {
                     if here(&self.shown.menu) {
@@ -1104,6 +1117,16 @@ impl App {
             Msg::Host(e) => match e {
                 os::host::Event::Say(what, how) => self.word(&what, &how),
                 os::host::Event::Start => self.message(Msg::Key(keys::Key::Win)),
+                os::host::Event::Leave(l) => {
+                    use os::host::Leave;
+                    let what = match l {
+                        Leave::Any => None,
+                        Leave::SignOut => Some(Session::SignOut),
+                        Leave::Restart => Some(Session::Restart),
+                        Leave::ShutDown => Some(Session::ShutDown),
+                    };
+                    self.open(What::Leave(what), None, None);
+                }
                 os::host::Event::Desktop => {
                     taskbar::toggle_desktop();
                 }
@@ -1443,6 +1466,14 @@ impl App {
 
     /// Read the list of windows and match them with apps.
     pub fn windows(&mut self) {
+        #[cfg(not(windows))]
+        {
+            let spaces = os::desk::spaces();
+            if spaces != self.st.spaces {
+                self.st.spaces = spaces;
+                self.dirty |= topic::DESKTOPS | topic::VIEW;
+            }
+        }
         let list = self.lister.list();
         let st = &mut self.st;
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
@@ -1762,6 +1793,8 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
+            #[cfg(not(windows))]
+            What::Leave(_) => self.before_leaving(),
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -2355,6 +2388,15 @@ impl App {
     pub fn before(&self) -> isize {
         self.before
     }
+}
+
+/// What is a window of its own stays open next to the others. The question whether to leave is none.
+fn stays(w: &What) -> bool {
+    #[cfg(not(windows))]
+    if matches!(w, What::Leave(_)) {
+        return false;
+    }
+    in_the_middle(w)
 }
 
 /// Whether Smooth should step aside for a game.

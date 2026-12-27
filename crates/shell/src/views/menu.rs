@@ -55,6 +55,10 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 // The way to them without a mouse to hover with.
                 v.push(i(g::APPS, tr("All windows"), Act::Windows(id.clone())));
             }
+            #[cfg(not(windows))]
+            if open {
+                v.push(i(g::SCREEN, tr("Move to desktop"), Act::Open(What::Menu(Menu::Send(st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect())))));
+            }
             v.push(None);
             v.push(if t.is_some_and(|t| t.pinned) { i(g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.clone())) } else { i(g::PIN, tr("Pin to the bar"), Act::Pin(id.clone())) });
             v.push(if st.cfg.bar.icons.contains_key(id) { i(g::RESTART, tr("Original icon"), Act::ResetIcon(id.clone())) } else { i(g::PICTURE, tr("Change icon…"), Act::ChooseIcon(id.clone())) });
@@ -94,15 +98,36 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             if st.update.newer().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Smooth"), Act::Open(What::Update)), None];
             }
-            v.extend([
-                i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
-                i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
-                None,
-                i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
-                i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
-                None,
-                i(g::CLOSE, tr("Quit"), Act::Quit),
-            ]);
+            v.extend([i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))), i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))), None]);
+            #[cfg(not(windows))]
+            v.extend([i(g::WINDOW, tr("All windows"), Act::Overview), i(g::ADD, tr("New desktop"), Act::NewSpace), None]);
+            v.extend([i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())), i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer), None, i(g::CLOSE, tr("Quit"), Act::Quit)]);
+            v
+        }
+        #[cfg(not(windows))]
+        Menu::Space(id) => vec![
+            i(g::APPS, tr("All windows"), Act::Overview),
+            None,
+            i(g::ADD, tr("New desktop"), Act::NewSpace),
+            i(g::DELETE, tr("Remove this desktop"), Act::RemoveSpace(id.clone())),
+            None,
+            i(g::SETTINGS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
+        ],
+        #[cfg(not(windows))]
+        Menu::Send(windows) => {
+            use smooth_platform::desk::{self, To};
+            // Where all of them are already, and only there, is marked.
+            let on: Vec<Vec<String>> = windows.iter().filter_map(|w| desk::window(*w)).map(|w| w.desktops).collect();
+            let there = |to: &[&String]| !on.is_empty() && on.iter().all(|d| d.iter().eq(to.iter().copied()));
+            let line = |label: &str, here: bool, to: To| i(if here { g::CHECK } else { NONE }, label, if here { Act::None } else { Act::Send(windows.clone(), to) });
+            let title = Item { glyph: QUESTION, label: tr("Move to desktop").into(), act: Act::None, bad: false };
+            let mut v = vec![Some(title), None];
+            if st.spaces.len() > 1 {
+                v.extend(st.spaces.iter().take(LONGEST).map(|s| line(&super::spaces::name(st, s), there(&[&s.id]), To::Space(s.id.clone()))));
+                v.push(line(tr("On all desktops"), there(&[]), To::Everywhere));
+                v.push(None);
+            }
+            v.push(i(g::ADD, tr("New desktop"), Act::Send(windows.clone(), To::New)));
             v
         }
         Menu::Language => {

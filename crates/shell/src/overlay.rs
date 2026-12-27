@@ -62,6 +62,10 @@ pub fn panel_owner(w: &What) -> Option<Island> {
     }
 }
 pub fn in_the_middle(w: &What) -> bool {
+    #[cfg(not(windows))]
+    if matches!(w, What::Leave(_)) {
+        return true;
+    }
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher)
 }
 
@@ -411,6 +415,7 @@ impl Overlay {
             let s = views::size(st, &sh, cx.ctx, &p.what);
             match &p.what {
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
+                What::Menu(_) if p.from.h > 0.0 => layout::above(st, cx.ctx, p.from, s, 14.0),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),

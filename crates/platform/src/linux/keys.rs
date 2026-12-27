@@ -32,6 +32,12 @@ pub enum Key {
     VolumeUp,
     VolumeDown,
     Mute,
+    /// Win+Tab: all windows and desktops.
+    Overview,
+    /// Ctrl+Win+D: another desktop.
+    NewDesktop,
+    /// Ctrl+Alt+Del: lock, sleep, sign out, restart, shut down.
+    Leave,
     /// Only on Windows.
     Native(u16, bool),
 }
@@ -96,6 +102,10 @@ fn actions() -> Vec<Action> {
         a("search", "Search", &[META | 0x53, 0x0100_0092], Key::Search, win),
         a("notifications", "Notifications", &[META | 0x4e], Key::Notifications, win && on(&NOTES)),
         a("sound", "Sound", &[CTRL | META | 0x56], Key::Sound, win),
+        // Next to Plasma's own shell these belong to it.
+        a("overview", "All windows", &[META | TAB], Key::Overview, win && crate::host::shell()),
+        a("new desktop", "New desktop", &[CTRL | META | 0x44], Key::NewDesktop, win && crate::host::shell()),
+        a("leave", "Power", &[CTRL | ALT | 0x0100_0007], Key::Leave, win && crate::host::shell()),
         a("clipboard", "Clipboard", &[META | 0x56], Key::Clips, on(&CLIPS)),
         a("switch", "Switch windows", &[ALT | TAB], Key::Switch(false), on(&ALT_TAB)),
         a("switch back", "Switch windows backwards", &[ALT | SHIFT | TAB, ALT | SHIFT | BACKTAB], Key::Switch(true), on(&ALT_TAB)),
@@ -330,7 +340,8 @@ mod tests {
             f.store(true, Relaxed);
         }
         let v = actions();
-        assert!(v.iter().all(|a| a.wanted));
+        let shell = |a: &&Action| matches!(a.key, Key::Overview | Key::NewDesktop | Key::Leave);
+        assert!(v.iter().filter(|a| !shell(a)).all(|a| a.wanted));
         let mut keys: Vec<i32> = v.iter().flat_map(|a| a.keys.clone()).collect();
         let n = keys.len();
         keys.sort();
