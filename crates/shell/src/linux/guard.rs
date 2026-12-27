@@ -77,7 +77,7 @@ pub fn hand_over() {
     let quiet = |c: &mut Command| c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
     if !quiet(Command::new("systemctl").args(["--user", "start", "--no-block", "smooth-fallback.service"])) {
         smooth_platform::host::stop();
-        let _ = Command::new("setsid").args(["-f", "plasmashell", "--no-respawn"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+        let _ = Command::new("setsid").args(["-f", "plasmashell", "--no-respawn", "--shell-plugin", "org.kde.plasma.desktop"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
     }
 }
 /// When the session ends all at once, nobody is left to give anything back. Then the next one begins with that.

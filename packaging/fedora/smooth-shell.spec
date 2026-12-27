@@ -13,6 +13,10 @@ Requires:       hicolor-icon-theme
 Requires:       kde-cli-tools
 # Writes the settings of the system: kwriteconfig6.
 Requires:       kf6-kconfig
+# The lock screen is shown by the locker of Plasma.
+Requires:       kscreenlocker
+# The login screen, for those who switch it on with smooth-login.
+Suggests:       sddm sddm-wayland-plasma
 # Loaded when the program runs, so rpm does not find them itself. The second line is for painting with the graphics card.
 Requires:       libwayland-client
 Recommends:     libwayland-egl libglvnd-egl mesa-dri-drivers
@@ -52,6 +56,19 @@ install -Dm755 %{smooth_source}/packaging/fedora/smooth-session -t %{buildroot}/
 install -Dm644 %{smooth_source}/packaging/fedora/smooth-fallback.service -t %{buildroot}/usr/lib/systemd/user
 install -Dm644 %{smooth_source}/packaging/fedora/smooth.desktop -t %{buildroot}/usr/share/wayland-sessions
 install -Dm644 %{smooth_source}/packaging/fedora/xdg/kded5rc -t %{buildroot}/usr/share/smooth/xdg
+install -Dm644 %{smooth_source}/packaging/fedora/xdg/plasmashellrc -t %{buildroot}/usr/share/smooth/xdg
+# The lock screen is a package for Plasma, the login screen a theme for SDDM. Both have the same face.
+lock=%{buildroot}/usr/share/plasma/shells/io.github.fursonek.smooth
+login=%{buildroot}/usr/share/sddm/themes/smooth
+install -Dm644 %{smooth_source}/packaging/fedora/screens/lock/metadata.json -t $lock
+install -Dm644 %{smooth_source}/packaging/fedora/screens/lock/{LockScreen.qml,Smooth.qml,PasswordSync.qml,qmldir} -t $lock/contents/lockscreen
+install -Dm644 %{smooth_source}/packaging/fedora/screens/login/{Main.qml,metadata.desktop,theme.conf} -t $login
+for d in $lock/contents/lockscreen $login; do
+    install -m644 %{smooth_source}/packaging/fedora/screens/{Face,Button,Status}.qml %{smooth_words} %{smooth_source}/crates/compose/res/icons.ttf -t $d
+done
+install -Dm755 %{smooth_source}/packaging/fedora/smooth-login -t %{buildroot}/usr/bin
+install -Dm644 %{smooth_source}/packaging/fedora/smooth-login-back.service -t %{buildroot}/usr/lib/systemd/system
+install -Dm644 %{smooth_source}/packaging/fedora/smooth-login.conf -t %{buildroot}/usr/lib/tmpfiles.d
 install -Dm755 %{smooth_frame} -t %{buildroot}%{_libdir}/qt6/plugins/org.kde.kdecoration3
 install -Dm644 %{smooth_source}/LICENSE -t %{buildroot}/usr/share/licenses/smooth-shell
 install -Dm644 %{smooth_source}/README.md -t %{buildroot}/usr/share/doc/smooth-shell
@@ -63,6 +80,8 @@ sed 's/@VERSION@/%{version}/; s/@DATE@/%{smooth_date}/' %{smooth_source}/packagi
 if [ "$1" = 0 ]; then
     # Unlike the end of a session, this lets the shell of Plasma take over.
     pkill -INT -x smooth 2>/dev/null && sleep 2
+    # And the login screen that was there before.
+    /usr/bin/smooth-login off >/dev/null 2>&1
 fi
 exit 0
 
@@ -78,4 +97,11 @@ exit 0
 /usr/lib/systemd/user/smooth-fallback.service
 /usr/share/wayland-sessions/smooth.desktop
 /usr/share/smooth
+/usr/share/plasma/shells/io.github.fursonek.smooth
+%dir /usr/share/sddm
+%dir /usr/share/sddm/themes
+/usr/share/sddm/themes/smooth
+/usr/lib/tmpfiles.d/smooth-login.conf
+/usr/bin/smooth-login
+/usr/lib/systemd/system/smooth-login-back.service
 %{_libdir}/qt6/plugins/org.kde.kdecoration3/io.github.fursonek.smooth.frame.so

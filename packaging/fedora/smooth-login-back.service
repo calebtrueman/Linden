@@ -1,0 +1,6 @@
+[Unit]
+Description=The login screen from before, when that of Smooth cannot start
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/smooth-login --failed

@@ -108,6 +108,7 @@ pub fn wear(p: &Palette) -> std::io::Result<()> {
         }
     }
     let _ = std::fs::write(last(), p.accent.hex());
+    crate::wallpaper::leave_accent(p.accent);
     if changed {
         tell();
     }

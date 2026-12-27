@@ -50,7 +50,11 @@ What is not installed is not offered: About this PC needs `kinfocenter`, and pri
 
 The Windows key opens the search of Smooth, so **Alt+Space** no longer opens KRunner. Alt+F2 still does: it can run any command.
 
-KWin, the lock screen and the other services of Plasma stay what they were. Your panels and widgets are not touched
+**The lock screen looks like Smooth**, with your wallpaper, your accent and a pill that grows into the place for the password.
+Locking and the check of the password are still those of Plasma, fingerprint reader included. If our screen does not load, that of
+Plasma takes its place. Should you ever be stuck all the same: Ctrl+Alt+F3, log in, and `loginctl unlock-sessions` opens it.
+
+KWin and the other services of Plasma stay what they were. Your panels and widgets are not touched
 either; they are there again when you choose *Plasma* the next time.
 
 If Smooth crashes, systemd starts it again. If that happens several times within a minute, or when you choose *Quit*, Plasma's own
@@ -65,6 +69,21 @@ What the shell of Plasma has and Smooth does not:
 - input methods while renaming a file on the desktop.
 
 The session needs the systemd start of Plasma, which Fedora uses. If you have switched that off, you get the ordinary shell.
+
+## The login screen
+
+The login screen belongs to the whole computer, so the package brings one but does not switch it on. It is a theme for SDDM:
+
+```
+sudo dnf install sddm sddm-wayland-plasma
+sudo smooth-login on        from the next start of the computer
+sudo smooth-login off       the one you had, likewise
+```
+
+It shows the wallpaper of whoever signed in last, if that was in the session of Smooth. For that, Smooth leaves a copy of the picture on
+your first screen in `/var/lib/smooth-login`, where everybody who uses this computer can read it. The login screen you had stays
+installed. If SDDM cannot start, it takes over by itself, and removing the package brings it back as well. Should the screen ever stay
+empty, Ctrl+Alt+F3 has a login in text, where you can switch it off.
 
 ## Your panel always comes back
 
@@ -115,6 +134,9 @@ The package is then in `target/rpm`. Rust 1.90 or newer is needed.
 
 The frame of the windows is a small plugin for KWin, `packaging/fedora/frame`. It is the only part in C++, because KWin loads
 nothing else. If it does not fit a newer KWin, that one uses its own frame.
+
+The lock screen and the login screen are in `packaging/fedora/screens`. `Face.qml` is what you see, in both; `lock` and `login` connect
+it to whoever checks the password. `words.py` takes their texts out of the translations when the package is built.
 
 `crates/scene` stands in for the Windows compositor: the same surfaces, shadows and springs, drawn into one Wayland layer-shell surface for each screen. The graphics card does it through
 OpenGL ES 3; without one, or with `SMOOTH_SOFTWARE=1`, the processor does. Only what changed is drawn again, and nothing at all while nothing moves. The blur behind the

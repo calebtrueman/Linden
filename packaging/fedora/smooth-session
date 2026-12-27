@@ -7,7 +7,7 @@ umask 022
 dir="${XDG_RUNTIME_DIR:?}/systemd/user/plasma-plasmashell.service.d"
 
 forget() {
-    rm -f "$dir/smooth.conf"
+    rm -f "$dir/smooth.conf" "$dir/plasma.conf"
     rmdir "$dir" 2>/dev/null
     systemctl --user daemon-reload
     # The programs look as the user has set it again.
@@ -20,13 +20,20 @@ case "$1" in
     if grep -qs smooth-session "/proc/$2/cmdline"; then
         exec /usr/bin/smooth --shell
     fi
-    exec /usr/bin/plasmashell --no-respawn
+    exec /usr/bin/plasmashell --no-respawn --shell-plugin org.kde.plasma.desktop
     ;;
 --fallback)
     # It may only be about to end.
     systemctl --user stop plasma-plasmashell.service
     [ -x /usr/bin/smooth ] && /usr/bin/smooth --restore
     forget
+    # Our package of screens has only the lock screen, and Plasma keeps the panels under the name of the package.
+    mkdir -p "$dir" && cat >"$dir/plasma.conf" <<EOF
+[Service]
+ExecStart=
+ExecStart=/usr/bin/plasmashell --no-respawn --shell-plugin org.kde.plasma.desktop
+EOF
+    systemctl --user daemon-reload
     systemctl --user reset-failed plasma-plasmashell.service
     exec systemctl --user --no-block start plasma-plasmashell.service
     ;;

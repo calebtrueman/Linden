@@ -1,0 +1,3 @@
+# Read in the session of Smooth only. The locker of Plasma takes its screen from this package.
+[Shell]
+ShellPackage=io.github.fursonek.smooth

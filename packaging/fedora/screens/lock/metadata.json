@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": {
+        "Authors": [{ "Name": "Smooth" }],
+        "Description": "Only the lock screen of the session of Smooth. The rest is that of Plasma.",
+        "Id": "io.github.fursonek.smooth",
+        "License": "GPL-3.0",
+        "Name": "Smooth",
+        "Version": "1.0"
+    },
+    "X-Plasma-APIVersion": "2",
+    "X-Plasma-FallbackPackage": "org.kde.plasma.desktop"
+}

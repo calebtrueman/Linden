@@ -505,7 +505,7 @@ impl Desk {
     }
     /// Fetch the wallpaper. Until it is there, the old one stays.
     fn paper(&self, n: usize) {
-        let m = self.screens[n].m.clone();
+        let (m, first) = (self.screens[n].m.clone(), self.screens[n].first);
         thread("wallpaper", move || {
             let p = wallpaper::current(m.x + m.w / 2, m.y + m.h / 2);
             let (w, h) = (m.w as u32, m.h as u32);
@@ -518,11 +518,18 @@ impl Desk {
                         let px = cover(&i.bgra, (i.w, i.h), (w, h));
                         drop(i);
                         tell(Cmd::Paper(m.name, px.clone()));
-                        return wallpaper::keep_at(&p, &Pixels { w, h, bgra: px.iter().flat_map(|p| p.to_le_bytes()).collect() });
+                        wallpaper::keep_at(&p, &Pixels { w, h, bgra: px.iter().flat_map(|p| p.to_le_bytes()).collect() });
+                        if first {
+                            wallpaper::leave(&p, w, h);
+                        }
+                        return;
                     }
                 },
             };
             tell(Cmd::Paper(m.name, px));
+            if first {
+                wallpaper::leave(&p, w, h);
+            }
         });
     }
     fn first(&self) -> Option<&Screen> {

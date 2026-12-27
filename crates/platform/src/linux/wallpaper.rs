@@ -211,6 +211,33 @@ pub fn keep_at(p: &Picture, i: &Pixels) {
     let many = all.len().saturating_sub(24);
     all.iter().take(many).for_each(|(_, p)| drop(std::fs::remove_file(p)));
 }
+/// Leave a picture for the lock screen and for the login screen, which cannot ask us. Everybody sees the latter
+/// before a password is typed, so nothing goes there but what is on the screen anyway.
+fn leave_as(end: &str, png: &[u8]) {
+    let put = |f: PathBuf| {
+        if std::fs::read(&f).ok().as_deref() != Some(png) {
+            let _ = smooth_core::store::write_atomic(&f, png);
+        }
+    };
+    put(crate::util::data_dir().join(format!("screens/wallpaper{end}")));
+    // Made by the package. Nobody can replace the picture of another there.
+    let login = PathBuf::from("/var/lib/smooth-login");
+    if let Some(name) = std::env::var("USER").ok().filter(|n| !n.is_empty() && !n.contains('/') && login.is_dir()) {
+        put(login.join(format!("{name}{end}")));
+    }
+}
+pub fn leave(p: &Picture, w: u32, h: u32) {
+    let kept = cache(p, w, h).and_then(|f| std::fs::read(f).ok());
+    if let Some(b) = kept.or_else(|| crate::image::png(&pixels(p, w.min(64), h.min(36))).ok()) {
+        leave_as(".png", &b);
+    }
+}
+/// The accent goes there as a picture of one point: nothing else can be read without running it.
+pub fn leave_accent(c: smooth_core::color::Color) {
+    if let Ok(b) = crate::image::png(&Pixels { w: 1, h: 1, bgra: [c.b, c.g, c.r, 1.0].map(|v| (v * 255.0).round() as u8).to_vec() }) {
+        leave_as(".accent.png", &b);
+    }
+}
 /// The desktop at `w`×`h`, cropped the way it fills the screen.
 pub fn pixels(p: &Picture, w: u32, h: u32) -> Pixels {
     if let Some(i) = kept_at(p, w, h) {
