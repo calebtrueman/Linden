@@ -71,7 +71,7 @@ pub mod host;
 mod jxl;
 #[cfg(not(windows))]
 #[path = "linux/kwin.rs"]
-mod kwin;
+pub mod kwin;
 mod pixels;
 #[cfg(not(windows))]
 #[path = "linux/setup.rs"]

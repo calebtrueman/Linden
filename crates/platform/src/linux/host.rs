@@ -26,6 +26,16 @@ pub enum Event {
     Start,
     /// Show the desktop, or the windows again.
     Desktop,
+    /// Ask whether to leave, and how.
+    Leave(Leave),
+}
+/// What a program or the power button wants asked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Leave {
+    Any,
+    SignOut,
+    Restart,
+    ShutDown,
 }
 
 struct Plasma(Mutex<Post<Event>>);
@@ -124,6 +134,32 @@ impl Osd {
         self.say(&text, String::new());
     }
 }
+/// Whoever wants to end the session through Plasma, the power button for one, has this ask the user first.
+struct Prompt(Mutex<Post<Event>>);
+impl Prompt {
+    fn ask(&self, l: Leave) {
+        self.0.lock().unwrap()(Event::Leave(l));
+    }
+}
+#[zbus::interface(name = "org.kde.LogoutPrompt")]
+impl Prompt {
+    #[zbus(name = "promptLogout")]
+    fn sign_out(&self) {
+        self.ask(Leave::SignOut);
+    }
+    #[zbus(name = "promptReboot")]
+    fn restart(&self) {
+        self.ask(Leave::Restart);
+    }
+    #[zbus(name = "promptShutDown")]
+    fn shut_down(&self) {
+        self.ask(Leave::ShutDown);
+    }
+    #[zbus(name = "promptAll")]
+    fn any(&self) {
+        self.ask(Leave::Any);
+    }
+}
 
 static CONN: Mutex<Option<Connection>> = Mutex::new(None);
 
@@ -133,12 +169,19 @@ pub fn start(post: Post<Event>) -> Result<(), String> {
         return Err("plasmashell is running. Smooth can only be the shell of a session that has no other.".into());
     }
     let make = || -> zbus::Result<Connection> {
-        Builder::session()?.serve_at("/PlasmaShell", Plasma(Mutex::new(post.clone())))?.serve_at("/org/kde/osdService", Osd(Mutex::new(post.clone())))?.name(NAME)?.build()
+        Builder::session()?
+            .serve_at("/PlasmaShell", Plasma(Mutex::new(post.clone())))?
+            .serve_at("/org/kde/osdService", Osd(Mutex::new(post.clone())))?
+            .serve_at("/LogoutPrompt", Prompt(Mutex::new(post.clone())))?
+            .name(NAME)?
+            .build()
     };
     // Whoever asks before the name is there would be told that there is no wallpaper.
     SHELL.store(true, Relaxed);
     match make() {
         Ok(c) => {
+            // Without it Plasma's own question comes, which is no reason not to start.
+            let _ = c.request_name("org.kde.LogoutPrompt");
             *CONN.lock().unwrap() = Some(c);
             Ok(())
         }

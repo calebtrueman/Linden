@@ -144,6 +144,18 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(hit(tr(name), smooth_core::brand::NAME, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
         }
     }
+    #[cfg(not(windows))]
+    {
+        let mut more = vec![(tr("All windows").to_string(), "All windows", g::APPS, Act::Overview), (tr("New desktop").to_string(), "New desktop", g::ADD, Act::NewSpace)];
+        if st.spaces.len() > 1 {
+            more.extend(st.spaces.iter().filter(|s| !s.here).map(|s| (crate::views::spaces::name(st, s), "", g::SCREEN, Act::Space(s.id.clone()))));
+        }
+        for (name, english, glyph, act) in more {
+            if let Some(s) = search::score(q, &name).max(search::score(q, english)) {
+                v.push(hit(&name, smooth_core::brand::NAME, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
+            }
+        }
+    }
     for (name, url, glyph) in PAGES {
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
             // Some are only on Windows, and some come with programs that may not be installed.

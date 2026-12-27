@@ -74,6 +74,11 @@ impl Lister {
     }
 }
 
+/// Whose windows are open, on whatever desktop: what the program is called, and where it is.
+pub fn everybody() -> Vec<(String, String)> {
+    desk::all_windows().iter().map(owner_of).map(|o| (o.aumid, o.exe)).collect()
+}
+
 /// The icon a window shows for itself.
 pub fn icon(h: isize) -> Option<Pixels> {
     let w = desk::window(h)?;

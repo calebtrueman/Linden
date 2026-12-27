@@ -38,3 +38,9 @@ pub fn run(js: &str) -> bool {
     unload(&name);
     ok
 }
+/// The overview of KWin: every window and every desktop, to choose from. A second time closes it. `false`: this computer
+/// cannot show it. Takes a moment.
+pub fn overview() -> bool {
+    let there = Peer::session("org.kde.KWin", "/Effects", "org.kde.kwin.Effects").and_then(|p| p.get("isEffectLoaded", &("overview",))).unwrap_or(false);
+    there && Peer::session("org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component").is_some_and(|p| p.ask("invokeShortcut", &("Overview",)).is_ok())
+}

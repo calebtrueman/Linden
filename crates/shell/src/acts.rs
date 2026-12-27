@@ -11,6 +11,8 @@ use smooth_core::removal::Remove;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::{quickadd, Rect};
+#[cfg(not(windows))]
+use smooth_platform::desk;
 use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::RECT;
@@ -44,7 +46,14 @@ impl App {
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
                     self.close(false);
                 }
-                self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
+                // The picture of a window is drawn over everything of ours. Its menu goes beside it, not under it.
+                #[cfg(not(windows))]
+                let beside = matches!(m, Menu::Send(_)) && at.slot == Slot::Pop;
+                self.open_menu(What::Menu(m), at.monitor, at.x, at.y);
+                #[cfg(not(windows))]
+                if let Some(p) = self.shown.menu.as_mut().filter(|_| beside) {
+                    p.from = at.from;
+                }
             }
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
@@ -279,16 +288,37 @@ impl App {
                 }
             }
 
-            Act::Session(s) => {
+            #[cfg(not(windows))]
+            Act::Session(s) if crate::views::leave::ends(s) && !wins::everybody().is_empty() => self.open(What::Leave(Some(s)), Some(at.monitor), None),
+            #[cfg(not(windows))]
+            Act::Leave(s) => self.end_session(s),
+            Act::Session(s) => self.end_session(s),
+            #[cfg(not(windows))]
+            Act::Overview => {
+                self.close(true);
+                let link = self.link.clone();
+                util::thread("overview", move || {
+                    if !smooth_platform::kwin::overview() {
+                        link.send(jobs::Msg::Host(smooth_platform::host::Event::Say(tr("All windows").into(), tr("That did not work").into())));
+                    }
+                });
+            }
+            #[cfg(not(windows))]
+            Act::Space(id) => {
                 self.close(false);
-                self.save();
-                match s {
-                    Session::Lock => util::session::lock(),
-                    Session::Sleep => util::session::sleep(),
-                    Session::SignOut => util::session::sign_out(),
-                    Session::Restart => util::session::restart(),
-                    Session::ShutDown => util::session::shut_down(),
-                }
+                self.go_to_space(&id);
+            }
+            #[cfg(not(windows))]
+            Act::NewSpace => {
+                self.close(false);
+                desk::add_space();
+            }
+            #[cfg(not(windows))]
+            Act::RemoveSpace(id) => desk::remove_space(&id),
+            #[cfg(not(windows))]
+            Act::Send(windows, to) => {
+                self.close(false);
+                desk::send(&windows, &to);
             }
 
             Act::Wifi(on) => {
@@ -486,6 +516,51 @@ impl App {
                 }
             }),
         }
+    }
+
+    fn end_session(&mut self, s: Session) {
+        self.close(false);
+        self.save();
+        match s {
+            Session::Lock => util::session::lock(),
+            Session::Sleep => util::session::sleep(),
+            Session::SignOut => util::session::sign_out(),
+            Session::Restart => util::session::restart(),
+            Session::ShutDown => util::session::shut_down(),
+        }
+    }
+    /// Have the question ready: what is still open, on every desktop.
+    #[cfg(not(windows))]
+    pub fn before_leaving(&mut self) {
+        let st = &mut self.st;
+        let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
+        let mut open: Vec<String> = vec![];
+        for (aumid, exe) in wins::everybody() {
+            let id = smooth_core::tasks::match_app(&aumid, &exe, &apps).map(|i| st.apps[i].id.clone()).unwrap_or(if exe.is_empty() { aumid } else { exe });
+            if !open.contains(&id) {
+                open.push(id);
+            }
+        }
+        st.open_apps = open;
+        self.entered = Instant::now();
+    }
+    /// Enter while asked whether to leave. The one that chose it in the search may still be held down, and repeats.
+    #[cfg(not(windows))]
+    pub fn confirm_leaving(&mut self) {
+        let before = std::mem::replace(&mut self.entered, Instant::now());
+        if let (Some(What::Leave(Some(s))), true) = (self.panel(), before.elapsed() > Duration::from_millis(700)) {
+            let s = *s;
+            self.act(Act::Leave(s), self.keyboard());
+        }
+    }
+    /// Go to another virtual desktop. The bar shows it at once, without waiting for KWin.
+    #[cfg(not(windows))]
+    pub fn go_to_space(&mut self, id: &str) {
+        for s in &mut self.st.spaces {
+            s.here = s.id == id;
+        }
+        self.dirty |= topic::DESKTOPS;
+        desk::go_to(id);
     }
 
     fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {

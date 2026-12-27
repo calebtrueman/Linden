@@ -48,6 +48,26 @@ for goes to the nearest one (`compose/linux/painter.rs`). The glass is less see-
 front of any picture; a test holds that at 4.5 to 1 (`shapes/color.rs`). *Tint* in the settings still changes how much shows through. Without a
 picture to take the accent from, it is the green of a linden leaf, which is also the mark.
 
+**Virtual desktops** have an island of their own as soon as there is more than one. It is bright on the one you are on, and pale where nothing is
+open. A click goes there, and so does the wheel, one desktop at a time. The right button adds and removes desktops; removing one moves its windows
+to the one beside it. *Move to desktop* is in the menu of every app on the bar, and in that of a single window under its preview: to a desktop, to a
+new one or to all of them. A first second desktop comes from *New desktop* in the menu of the bar, from the search or with Win+Ctrl+D. If you had arranged
+your bar before, the island stands next to the apps and the rest stays where it was; *Settings → Bar* takes it away for good.
+
+**All windows at a glance** is the overview of KWin, with the desktops along it. Win+Tab opens it, as do the menu of the bar, the search and a click
+on the desktop you are on. It needs a graphics card with OpenGL.
+
+| | |
+|---|---|
+| Win+Tab | all windows and desktops |
+| Win+Ctrl+← → | the desktop beside this one |
+| Win+Ctrl+Shift+← → | the same, and the window comes along |
+| Win+Ctrl+D | a new desktop |
+| Ctrl+Alt+Del | lock, sleep, sign out, restart or shut down |
+
+**Before the session ends you are asked**, if any program is still open on any desktop. The question names them. That goes for signing out, restarting and
+shutting down, from the menus and the search, and when another program or the power button has Plasma ask. With nothing open it happens at once.
+
 **All programs look like Smooth** in this session. Those of KDE wear its colours, light or dark and with the accent of the moment,
 and every window that leaves its frame to the desktop gets one with round corners and quiet buttons. The colours follow at once
 when you change them in the settings of Smooth. What you had chosen in Plasma is written down before

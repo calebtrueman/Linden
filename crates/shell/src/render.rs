@@ -210,6 +210,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
+        #[cfg(not(windows))]
+        "leave" | "leave-ask" | "menu-send" | "menu-space" => {
+            st.open_apps = ["Notes", "MSEdge", "Microsoft.Windows.Explorer"].map(String::from).to_vec();
+            match name {
+                "leave" => What::Leave(None),
+                "leave-ask" => What::Leave(Some(Session::ShutDown)),
+                "menu-space" => What::Menu(Menu::Space("2".into())),
+                _ => What::Menu(Menu::Send(vec![61])),
+            }
+        }
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
@@ -495,7 +505,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
-    cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk, Island::ShowDesktop];
+    cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Desktops, Island::Apps, Island::Ai, Island::Disk, Island::ShowDesktop];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
@@ -559,6 +569,11 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
             };
             st.wins.push(os::wins::Win { hwnd: *w, title: title.into(), aumid: t.id.clone(), exe: String::new(), pid: 1, minimized: w % 4 == 3, monitor: 1 });
         }
+    }
+    #[cfg(not(windows))]
+    {
+        let space = |id: &str, here, used| os::desk::Space { id: id.into(), name: String::new(), here, used };
+        st.spaces = vec![space("1", false, true), space("2", true, true), space("3", false, false)];
     }
     st.active = 21;
     st.attention.insert(61);
