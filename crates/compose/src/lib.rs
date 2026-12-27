@@ -10,9 +10,15 @@ extern crate smooth_scene as windows_numerics;
 
 #[cfg_attr(not(windows), path = "linux/effect.rs")]
 pub mod effect;
+#[cfg(not(windows))]
+#[path = "linux/emoji.rs"]
+mod emoji;
 #[cfg_attr(not(windows), path = "linux/gfx.rs")]
 pub mod gfx;
 pub mod glass;
+#[cfg(not(windows))]
+#[path = "linux/gpu.rs"]
+pub mod gpu;
 #[cfg_attr(not(windows), path = "linux/painter.rs")]
 pub mod painter;
 pub mod parts;

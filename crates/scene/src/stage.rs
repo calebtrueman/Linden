@@ -14,7 +14,7 @@ use std::time::Instant;
 
 /// `x' = a x + c y + e`, `y' = b x + d y + f`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Affine([f32; 6]);
+pub struct Affine(pub [f32; 6]);
 impl Affine {
     const NONE: Affine = Affine([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
     fn shift(x: f32, y: f32) -> Affine {
@@ -47,19 +47,19 @@ impl Affine {
         Round { x0, y0, x1, y1, r: r * (self.0[0].abs() + self.0[3].abs()) / 2.0 }
     }
     /// How many pixels of the source one of the screen steps over.
-    fn step(self) -> f32 {
+    pub fn step(self) -> f32 {
         let [a, b, c, d, ..] = self.0;
         a.hypot(b).min(c.hypot(d))
     }
 }
 
-type Lut = Rc<[u32; 256]>;
+pub type Lut = Rc<[u32; 256]>;
 
 /// Where a colour comes from. All transforms lead from the screen into the brush.
 #[derive(Clone)]
-enum Paint {
+pub enum Paint {
     Solid(u32),
-    /// The colour goes along `(x, y)`; `[a, b, c]` gives the way as `a x + b y + c`.
+    /// The last number of a gradient is the same for the same colours. The colour goes along `(x, y)`; `[a, b, c]` gives the way as `a x + b y + c`.
     Linear([f32; 3], Lut, u64),
     Radial(Affine, Lut, u64),
     Picture(Affine, Rc<Surface>),
@@ -71,11 +71,13 @@ enum Paint {
     Frost(f32),
 }
 
-struct Item {
-    paint: Paint,
-    bounds: IRect,
-    opacity: f32,
-    cuts: Vec<(Round, bool)>,
+/// One thing to be seen. What comes later lies above.
+pub struct Item {
+    pub paint: Paint,
+    pub bounds: IRect,
+    pub opacity: f32,
+    /// Only what is inside of these is there, or with `true` only what is outside.
+    pub cuts: Vec<(Round, bool)>,
     key: u64,
 }
 
@@ -590,6 +592,10 @@ impl Stage {
         *self.items.borrow_mut() = items;
         let blur = (self.blur.replace(blur.clone()) != blur).then_some(blur);
         Frame { damage, next: clock.next(), blur }
+    }
+    /// The things in the last picture, for those who paint them in another way.
+    pub fn items<T>(&self, f: impl FnOnce(&[Item]) -> T) -> T {
+        f(&self.items.borrow())
     }
     /// Paint these parts of the last picture into `px`, whose rows are `stride` pixels apart.
     pub fn paint(&self, px: &mut [u32], stride: usize, parts: &[IRect]) {

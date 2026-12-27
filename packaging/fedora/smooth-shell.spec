@@ -11,6 +11,9 @@ Requires:       plasma-workspace >= 6
 Requires:       hicolor-icon-theme
 # Copies and moves the files on the desktop.
 Requires:       kde-cli-tools
+# Loaded when the program runs, so rpm does not find them itself. The second line is for painting with the graphics card.
+Requires:       libwayland-client
+Recommends:     libwayland-egl libglvnd-egl mesa-dri-drivers
 # For the screenshot button, the task manager, questions and file search.
 Recommends:     spectacle
 Recommends:     plasma-systemmonitor

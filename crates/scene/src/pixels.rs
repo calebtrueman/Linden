@@ -84,10 +84,11 @@ impl Surface {
     pub fn size(&self) -> (u32, u32) {
         self.size.get()
     }
-    pub(crate) fn version(&self) -> u64 {
+    /// Another one after each change, and never the same for two surfaces.
+    pub fn version(&self) -> u64 {
         self.version.get()
     }
-    pub(crate) fn data(&self) -> Ref<'_, Vec<u32>> {
+    pub fn data(&self) -> Ref<'_, Vec<u32>> {
         self.data.borrow()
     }
     /// The one to take when a pixel of the screen spans `step` pixels of this one, and how much smaller it is.

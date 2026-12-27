@@ -11,7 +11,7 @@ mod stage;
 mod tree;
 
 pub use pixels::{dim, over, IRect, Round, Surface};
-pub use stage::{stage, Frame, Picture, Stage};
+pub use stage::{stage, Affine, Frame, Item, Lut, Paint, Picture, Stage};
 pub use tree::{changes, mark};
 
 pub use Foundation::Numerics::{Vector2, Vector3};

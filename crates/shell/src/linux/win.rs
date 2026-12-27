@@ -3,6 +3,7 @@
 //!
 //! The rest of the program knows two windows for each screen, one that shows and one that is touched. Here
 //! they are two names of the same thing. All of this belongs to the thread of the interface.
+use smooth_compose::gpu::{Gpu, Window};
 use smooth_compose::Bitmap;
 use smooth_core::{rect, Rect};
 use smooth_platform::util::{data_dir, thread, Monitor};
@@ -115,6 +116,8 @@ struct Face {
     layer: layer::ZwlrLayerSurfaceV1,
     view: wp_viewport::WpViewport,
     blur: Option<blur::OrgKdeKwinBlur>,
+    /// What the graphics card paints on.
+    window: Option<Window>,
     /// The compositor has said how large it is; before that nothing may be shown.
     ready: bool,
     size: (i32, i32),
@@ -125,6 +128,7 @@ struct Face {
 }
 impl Drop for Face {
     fn drop(&mut self) {
+        self.window = None;
         if let Some(b) = self.blur.take() {
             b.release();
         }
@@ -197,6 +201,8 @@ struct Globals {
     drags: Option<wl_data_device_manager::WlDataDeviceManager>,
     shapes: Option<shapes::WpCursorShapeManagerV1>,
     inputs: Option<inputs::ZwpTextInputManagerV3>,
+    /// Without one the processor paints.
+    gpu: RefCell<Option<Gpu>>,
 }
 struct St {
     g: Globals,
@@ -223,6 +229,13 @@ struct Win {
     qh: QueueHandle<St>,
     st: St,
     bell: OwnedFd,
+}
+impl Drop for Win {
+    fn drop(&mut self) {
+        // The driver of the graphics card still speaks through the connection when it is let go.
+        self.st.panes.clear();
+        self.st.g.gpu.take();
+    }
 }
 fn with<T>(f: impl FnOnce(&mut Win) -> T) -> Option<T> {
     WIN.with_borrow_mut(|w| w.as_mut().map(f))
@@ -274,7 +287,7 @@ impl Pane {
         layer.set_exclusive_zone(-1);
         let view = g.view.as_ref()?.get_viewport(&surface, qh, ());
         surface.commit();
-        Some(Face { kind, surface, layer, view, blur: None, ready: false, size: (0, 0), pending: false, fresh: true, next: None })
+        Some(Face { kind, surface, layer, view, blur: None, window: None, ready: false, size: (0, 0), pending: false, fresh: true, next: None })
     }
     /// A click on the bar must not take the keyboard by itself.
     fn let_go(&mut self) {
@@ -351,6 +364,32 @@ impl Pane {
             }
         }
         let moving = f.next.is_some_and(|t| t <= now);
+        let mut gpu = g.gpu.borrow_mut();
+        if let Some(card) = &mut *gpu {
+            if damage.is_empty() {
+                f.surface.commit();
+                return;
+            }
+            f.view.set_destination(f.size.0, f.size.1);
+            // It belongs to the picture that is handed over below.
+            f.surface.frame(qh, who);
+            f.pending = true;
+            f.fresh = false;
+            let done = match &mut f.window {
+                Some(_) => Ok(()),
+                None => unsafe { card.window(f.surface.id().as_ptr() as _, w, h) }.map(|v| f.window = Some(v)),
+            };
+            let done = done.and_then(|_| f.window.as_mut().map_or(Ok(()), |v| card.show(v, &s, (w, h), &damage)));
+            let Err(why) = done else { return };
+            eprintln!("smooth: the processor paints from now on: {why}");
+            // This surface belongs to the card. The next one is for the processor.
+            *gpu = None;
+            drop(gpu);
+            self.face = None;
+            self.settle(g, qh);
+            return;
+        }
+        drop(gpu);
         for b in &mut self.buffers {
             join(&mut b.stale, &damage);
         }
@@ -479,6 +518,13 @@ pub fn register() -> Result<()> {
     }
     if st.g.layers.is_none() || st.g.view.is_none() || st.g.shm.is_none() {
         return Err(Error::new("This desktop has no place for a bar. Smooth needs KDE Plasma 6 on Wayland."));
+    }
+    if std::env::var_os("SMOOTH_SOFTWARE").is_none() {
+        // The connection is kept until the program ends.
+        match unsafe { Gpu::wayland(conn.backend().display_ptr() as _) } {
+            Ok(gpu) => st.g.gpu = RefCell::new(Some(gpu)),
+            Err(why) => eprintln!("smooth: the processor paints: {why}"),
+        }
     }
     smooth_platform::util::set_blurs(st.g.blur.is_some());
     if let Some(s) = &st.g.seat {

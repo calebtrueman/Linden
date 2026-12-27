@@ -26,7 +26,8 @@ windows-numerics.workspace = true
 [target.'cfg(not(windows))'.dependencies]
 smooth-scene.workspace = true
 libc = "0.2"
-wayland-client = "0.31"
+# The library of the system, since the driver of the graphics card speaks through the same connection.
+wayland-client = { version = "0.31", features = ["system", "dlopen"] }
 zbus = "5"
 serde.workspace = true
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }

@@ -52,6 +52,8 @@ pub struct Shared {
 struct Fonts {
     system: ct::FontSystem,
     glyphs: ct::SwashCache,
+    /// By font, number and size: what `glyphs` cannot draw.
+    emoji: HashMap<(ct::fontdb::ID, u16, u32), Option<ct::SwashImage>>,
     drawn: usize,
 }
 
@@ -70,7 +72,7 @@ fn system(locale: &str) -> ct::FontSystem {
 impl Shared {
     pub(crate) fn new() -> Self {
         let s = Self {
-            fonts: RefCell::new(Fonts { system: system(""), glyphs: ct::SwashCache::new(), drawn: 0 }),
+            fonts: RefCell::new(Fonts { system: system(""), glyphs: ct::SwashCache::new(), emoji: HashMap::new(), drawn: 0 }),
             family: Default::default(),
             locale: Default::default(),
             widths: Default::default(),
@@ -107,6 +109,7 @@ impl Shared {
     pub(crate) fn trim(&self) {
         let mut f = self.fonts.borrow_mut();
         f.glyphs = ct::SwashCache::new();
+        f.emoji.clear();
         f.drawn = 0;
         self.widths.borrow_mut().clear();
     }
@@ -493,11 +496,12 @@ impl<'a> Painter<'a> {
         let limit = self.limit.get().and(if t.wrap { IRect::around(x - size, y, x + room.0 + size, y + room.1 + size * 0.3) } else { IRect::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX) });
         let ink = pixel(t.color);
         let mut px = self.canvas.px.borrow_mut();
-        let Fonts { system, glyphs, drawn } = &mut *fonts;
+        let Fonts { system, glyphs, emoji, drawn } = &mut *fonts;
         // The pictures of letters are kept, but not for ever.
         *drawn += s.len();
         if *drawn > 60_000 {
             (*glyphs, *drawn) = (ct::SwashCache::new(), 0);
+            emoji.clear();
         }
         let mut line = None;
         for run in b.layout_runs() {
@@ -512,8 +516,15 @@ impl<'a> Painter<'a> {
             let base = (top + run.line_y).round();
             for g in run.glyphs {
                 let p = g.physical((x + left, base), 1.0);
-                if let Some(i) = glyphs.get_image(system, p.cache_key) {
-                    blit(&mut px, self.canvas.w, limit, i, (p.x, p.y), ink);
+                match glyphs.get_image(system, p.cache_key) {
+                    Some(i) if !i.data.is_empty() => blit(&mut px, self.canvas.w, limit, i, (p.x, p.y), ink),
+                    _ => {
+                        let c = p.cache_key;
+                        let draw = || system.db().with_face_data(c.font_id, |d, n| crate::emoji::draw(d, n, c.glyph_id, f32::from_bits(c.font_size_bits))).flatten();
+                        if let Some(i) = emoji.entry((c.font_id, c.glyph_id, c.font_size_bits)).or_insert_with(draw) {
+                            blit(&mut px, self.canvas.w, limit, i, (p.x, p.y), ink);
+                        }
+                    }
                 }
             }
         }
@@ -659,6 +670,26 @@ mod tests {
             f(&mut Painter::new(&c, &sh, (0.0, 0.0), 1.0, (w as f32, h as f32)));
         }
         px
+    }
+    #[test]
+    fn signs_of_the_weather_have_colours() {
+        // Where there is no such font there is nothing to see.
+        if !Shared::new().has_family("Noto Color Emoji") {
+            return;
+        }
+        let signs = ["☀️", "🌙", "⛅", "☁️", "🌫️", "🌧️", "🌨️", "⛈️"];
+        for s in signs {
+            let t = TextStyle { size: 40.0, weight: 400, align: Align::Center, color: Color::WHITE, wrap: false };
+            let px = draw(64, 64, |p| p.text(s, rect(0.0, 0.0, 64.0, 64.0), t));
+            let seen = px.iter().filter(|p| *p >> 24 > 128).count();
+            assert!(seen > 300, "{s}: {seen}");
+            // In the middle, not above or below.
+            let rows: Vec<usize> = (0..64).filter(|y| px[y * 64..y * 64 + 64].iter().any(|p| p >> 24 > 128)).collect();
+            assert!(rows[0] >= 4 && rows[rows.len() - 1] < 62, "{s}: {rows:?}");
+        }
+        let t = TextStyle { size: 40.0, weight: 400, align: Align::Center, color: Color::WHITE, wrap: false };
+        let sun = draw(64, 64, |p| p.text("☀️", rect(0.0, 0.0, 64.0, 64.0), t))[32 * 64 + 32];
+        assert!(sun >> 16 & 255 > 200 && sun & 255 < 140, "{sun:x}");
     }
     #[test]
     fn colours_have_their_places() {

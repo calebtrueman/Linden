@@ -21,3 +21,4 @@ smooth-scene.workspace = true
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash", "fontconfig"] }
 tiny-skia = "0.12"
 ttf-parser = "0.25"
+libc = "0.2"

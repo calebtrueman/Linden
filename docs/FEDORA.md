@@ -79,7 +79,7 @@ Smooth should be started from its package, or after `smooth --install`, and not 
 ## Not tested
 
 - Wi-Fi, Bluetooth, battery, power plans and laptop brightness, for want of the hardware.
-- Real graphics cards: everything was drawn by the processor in the tests.
+- Graphics cards other than those of Intel.
 - The *Smooth* session behind a real login screen. It was started, crashed, quit and ended with a real systemd, KWin and Plasma
   in a container.
 - The icons and the wallpaper of that session on a screen with a scale such as 125 or 150 %.
@@ -96,7 +96,7 @@ The package is then in `target/rpm`. Rust 1.90 or newer is needed.
 
 ## How it is made
 
-`crates/scene` stands in for the Windows compositor: the same surfaces, shadows and springs, drawn by the processor into one
-Wayland layer-shell surface for each screen. Only what changed is drawn again, and nothing at all while nothing moves. The blur behind the
+`crates/scene` stands in for the Windows compositor: the same surfaces, shadows and springs, drawn into one Wayland layer-shell surface for each screen. The graphics card does it through
+OpenGL ES 3; without one, or with `SMOOTH_SOFTWARE=1`, the processor does. Only what changed is drawn again, and nothing at all while nothing moves. The blur behind the
 glass is the one of KWin. The files in the `linux` folders of `compose`, `platform` and `shell` have the same names and functions as their
 Windows twins next to them.
