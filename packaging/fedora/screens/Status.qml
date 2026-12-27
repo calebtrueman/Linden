@@ -10,9 +10,9 @@ Row {
         width: words.implicitWidth + 26
         height: 32
         radius: 16
-        color: Qt.rgba(0.07, 0.07, 0.09, 0.6)
-        border.color: Qt.rgba(1, 1, 1, 0.13)
-        Text { id: words; anchors.centerIn: parent; color: "white"; font.pixelSize: 13; font.weight: Font.Medium; textFormat: Text.PlainText }
+        color: Qt.rgba(0.095, 0.082, 0.066, 0.7)
+        border.color: Qt.rgba(0.96, 0.94, 0.9, 0.13)
+        Text { id: words; anchors.centerIn: parent; color: "#f5efe5"; font.pixelSize: 13; font.weight: Font.Medium; textFormat: Text.PlainText }
     }
     Chip {
         visible: keys.hasMultipleKeyboardLayouts

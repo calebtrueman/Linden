@@ -100,7 +100,7 @@ void Frame::measure()
     if (whole()) {
         setBorderOutline(BorderOutline());
     } else {
-        const QColor rim = dark(back()) ? QColor(255, 255, 255, w->isActive() ? 46 : 30) : QColor(0, 0, 0, w->isActive() ? 40 : 26);
+        const QColor rim = dark(back()) ? QColor(0xf5, 0xef, 0xe5, w->isActive() ? 46 : 30) : QColor(0x1d, 0x18, 0x12, w->isActive() ? 44 : 28);
         setBorderOutline(BorderOutline(1, rim, r));
     }
     setOpaque(whole());
@@ -136,7 +136,7 @@ void Frame::paint(QPainter *painter, const QRectF &area)
 
     painter->setFont([this] {
         QFont f = settings()->font();
-        f.setWeight(QFont::DemiBold);
+        f.setWeight(QFont::Medium);
         return f;
     }());
     painter->setPen(text());
@@ -312,7 +312,7 @@ void Button::paint(QPainter *p, const QRectF &area)
     p->setBrush(faint(ink, 0.075 + 0.11 * (close ? 0 : t) + (isPressed() ? 0.08 : 0)));
     p->drawEllipse(g);
     if (close && t > 0) {
-        p->setBrush(faint(isPressed() ? QColor(0xdc, 0x26, 0x26) : QColor(0xef, 0x53, 0x50), t));
+        p->setBrush(faint(isPressed() ? QColor(0xa8, 0x40, 0x2c) : QColor(0xc2, 0x55, 0x3e), t));
         p->drawEllipse(g);
     }
     if (isChecked() && type() != DecorationButtonType::Maximize) {

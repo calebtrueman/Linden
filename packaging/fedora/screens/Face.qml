@@ -26,7 +26,9 @@ FocusScope {
     property alias userName: who.text
     property list<QtObject> buttons
     property alias extra: more.data
-    property color accent: "#7aa2f7"
+    property color accent: "#a9b86b"
+    /// What is written, as in the shell.
+    readonly property color ivory: "#f5efe5"
     readonly property bool plain: GraphicsInfo.api === GraphicsInfo.Software
 
     signal submit()
@@ -78,7 +80,7 @@ FocusScope {
     component Glyph: Text {
         font.family: icons.name
         font.pixelSize: 16
-        color: "white"
+        color: face.ivory
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }
@@ -110,8 +112,8 @@ FocusScope {
             width: tip.implicitWidth + 20
             height: 26
             radius: 9
-            color: "#e6202028"
-            Text { id: tip; anchors.centerIn: parent; text: round.label; color: "white"; font.pixelSize: 12; textFormat: Text.PlainText }
+            color: "#f0262019"
+            Text { id: tip; anchors.centerIn: parent; text: round.label; color: face.ivory; font.pixelSize: 12; textFormat: Text.PlainText }
         }
     }
     component Field: FocusScope {
@@ -138,7 +140,7 @@ FocusScope {
             focus: true
             activeFocusOnTab: true
             clip: true
-            color: "white"
+            color: face.ivory
             selectionColor: face.accent
             font.pixelSize: 15
             verticalAlignment: TextInput.AlignVCenter
@@ -160,7 +162,7 @@ FocusScope {
             anchors { fill: input }
             text: field.hint
             textFormat: Text.PlainText
-            color: Qt.rgba(1, 1, 1, 0.45)
+            color: Qt.rgba(0.96, 0.94, 0.9, 0.66)
             font.pixelSize: 14
             verticalAlignment: Text.AlignVCenter
         }
@@ -245,7 +247,7 @@ FocusScope {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: Qt.locale().toString(clock.now, Qt.locale().timeFormat(Locale.ShortFormat).replace(/\s*(ap|a|t)$/i, ""))
-            color: "white"
+            color: face.ivory
             font.pixelSize: Math.min(120, face.height * 0.15)
             font.family: face.display(text)
             font.weight: Font.Medium
@@ -273,7 +275,7 @@ FocusScope {
         x: (parent.width - width) / 2 + slip
         y: face.open ? room : parent.height - height - 48
         property real slip: 0
-        property real radius: face.open ? 28 : height / 2
+        property real radius: face.open ? 24 : height / 2
         Behavior on width { NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 1 } }
         Behavior on height { NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 1 } }
         Behavior on y { NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 1 } }
@@ -286,7 +288,7 @@ FocusScope {
             NumberAnimation { target: card; property: "slip"; to: 0; duration: 55 }
         }
 
-        Rectangle { id: shape; anchors.fill: parent; radius: card.radius; color: Qt.rgba(0.07, 0.07, 0.09, face.plain ? 0.86 : 0.55) }
+        Rectangle { id: shape; anchors.fill: parent; radius: card.radius; color: Qt.rgba(0.095, 0.082, 0.066, face.plain ? 0.9 : 0.6) }
         Item {
             id: glass
             visible: !face.plain && thumb.status === Image.Ready
@@ -306,10 +308,10 @@ FocusScope {
                 layer.enabled: true
                 layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 48; autoPaddingEnabled: false }
             }
-            Rectangle { anchors.fill: parent; color: Qt.rgba(0.07, 0.07, 0.09, 0.62) }
+            Rectangle { anchors.fill: parent; color: Qt.rgba(0.095, 0.082, 0.066, 0.7) }
         }
         Rectangle { id: mask; anchors.fill: parent; radius: card.radius; visible: false; layer.enabled: true }
-        Rectangle { anchors.fill: parent; radius: card.radius; color: "transparent"; border.color: Qt.rgba(1, 1, 1, 0.13) }
+        Rectangle { anchors.fill: parent; radius: card.radius; color: "transparent"; border.color: Qt.rgba(0.96, 0.94, 0.9, 0.13) }
 
         Row {
             id: small
@@ -319,7 +321,7 @@ FocusScope {
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: 140 } }
             Glyph { text: "\uE72E"; color: face.accent; height: 20 }
-            Text { text: face.name; textFormat: Text.PlainText; color: "white"; font.pixelSize: 14; font.weight: Font.DemiBold; height: 20; verticalAlignment: Text.AlignVCenter }
+            Text { text: face.name; textFormat: Text.PlainText; color: face.ivory; font.pixelSize: 14; font.weight: Font.DemiBold; height: 20; verticalAlignment: Text.AlignVCenter }
         }
         Column {
             id: full
@@ -342,9 +344,10 @@ FocusScope {
                         anchors.centerIn: parent
                         visible: photo.status !== Image.Ready
                         text: (face.name || "?").charAt(0).toUpperCase()
-                        color: "#14161e"
+                        color: "#1d1812"
                         font.pixelSize: 30
-                        font.weight: Font.DemiBold
+                        font.family: face.display(text)
+                        font.weight: Font.Medium
                     }
                     Image {
                         id: photo
@@ -361,8 +364,8 @@ FocusScope {
                     visible: !face.askName
                     text: face.name
                     textFormat: Text.PlainText
-                    color: "white"
-                    font.pixelSize: 19
+                    color: face.ivory
+                    font.pixelSize: 20
                     font.family: face.display(text)
                     font.weight: Font.Medium
                     horizontalAlignment: Text.AlignHCenter
@@ -409,7 +412,7 @@ FocusScope {
                     color: face.accent
                     opacity: tap.pressed ? 0.8 : 1
                     border.width: activeFocus ? 2 : 0
-                    border.color: "white"
+                    border.color: face.ivory
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
                     Accessible.name: face.unlock
@@ -418,8 +421,8 @@ FocusScope {
                     Keys.onEnterPressed: face.submit()
                     Keys.onSpacePressed: face.submit()
                     Keys.onEscapePressed: face.dismiss()
-                    Glyph { anchors.fill: parent; visible: face.ask && !face.busy; text: "\uE76C"; color: "#14161e"; font.pixelSize: 15 }
-                    Text { anchors.centerIn: parent; visible: !face.ask; text: face.unlock; color: "#14161e"; font.pixelSize: 14; font.weight: Font.DemiBold }
+                    Glyph { anchors.fill: parent; visible: face.ask && !face.busy; text: "\uE76C"; color: "#1d1812"; font.pixelSize: 15 }
+                    Text { anchors.centerIn: parent; visible: !face.ask; text: face.unlock; color: "#1d1812"; font.pixelSize: 14; font.weight: Font.DemiBold }
                     Row {
                         anchors.centerIn: parent
                         visible: face.ask && face.busy
@@ -428,7 +431,7 @@ FocusScope {
                             model: 3
                             Rectangle {
                                 required property int index
-                                width: 5; height: 5; radius: 2.5; color: "#14161e"
+                                width: 5; height: 5; radius: 2.5; color: "#1d1812"
                                 SequentialAnimation on opacity {
                                     running: face.busy && face.open
                                     loops: Animation.Infinite

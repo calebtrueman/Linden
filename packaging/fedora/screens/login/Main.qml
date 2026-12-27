@@ -83,8 +83,8 @@ Item {
         width: Math.max(150, now.implicitWidth + 44)
         height: list.visible ? list.height + 32 : 32
         radius: 16
-        color: Qt.rgba(0.07, 0.07, 0.09, 0.6)
-        border.color: activeFocus ? face.accent : Qt.rgba(1, 1, 1, 0.13)
+        color: Qt.rgba(0.095, 0.082, 0.066, 0.7)
+        border.color: activeFocus ? face.accent : Qt.rgba(0.96, 0.94, 0.9, 0.13)
         activeFocusOnTab: true
         Accessible.role: Accessible.ComboBox
         Accessible.name: Words.tr("Session")
@@ -104,7 +104,7 @@ Item {
                     height: 30
                     radius: 10
                     color: Qt.rgba(1, 1, 1, over.containsMouse ? 0.16 : index === root.session ? 0.09 : 0)
-                    Text { anchors { left: parent.left; leftMargin: 10; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } text: parent.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: "white"; font.pixelSize: 13 }
+                    Text { anchors { left: parent.left; leftMargin: 10; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } text: parent.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: face.ivory; font.pixelSize: 13 }
                     MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; onClicked: { root.session = parent.index; list.visible = false; face.ready(); } }
                 }
             }
@@ -115,7 +115,7 @@ Item {
             height: 32
             text: sessions.count > root.session && sessions.objectAt(root.session) ? sessions.objectAt(root.session).name : ""
             textFormat: Text.PlainText
-            color: "white"
+            color: face.ivory
             font.pixelSize: 13
             font.weight: Font.Medium
             verticalAlignment: Text.AlignVCenter
