@@ -35,6 +35,13 @@ After installing the package there is a second session on the login screen: choo
 Plasma's *Welcome Center* does not open in this session, neither at the first login nor after an update. Nor do its requests for
 donations and for its addition to the browser.
 
+**All programs look like Smooth** in this session. Those of KDE wear its colours, light or dark and with the accent of the moment,
+and every window that leaves its frame to the desktop gets one with round corners and quiet buttons. The colours follow at once
+when you change them in the settings of Smooth. What you had chosen in Plasma is written down before
+(`~/.local/share/smooth/look-before.json`) and is back when the session ends, also when Plasma's shell has to take over. If the
+computer was switched off in the middle, that happens at the next login to *Plasma*. Colours, icons and window frames that you
+change in *System Settings* during a session of Smooth do not last.
+
 KWin, the settings, the lock screen and the other services of Plasma stay what they were. Your panels and widgets are not touched
 either; they are there again when you choose *Plasma* the next time.
 
@@ -89,13 +96,17 @@ Smooth should be started from its package, or after `smooth --install`, and not 
 ## Building the package
 
 ```
-sudo dnf install cargo gcc rpm-build pulseaudio-libs-devel libxkbcommon-devel
+sudo dnf install cargo gcc rpm-build pulseaudio-libs-devel libxkbcommon-devel \
+    cmake gcc-c++ extra-cmake-modules kdecoration-devel kf6-kcoreaddons-devel qt6-qtbase-devel
 packaging/fedora/build.sh
 ```
 
 The package is then in `target/rpm`. Rust 1.90 or newer is needed.
 
 ## How it is made
+
+The frame of the windows is a small plugin for KWin, `packaging/fedora/frame`. It is the only part in C++, because KWin loads
+nothing else. If it does not fit a newer KWin, that one uses its own frame.
 
 `crates/scene` stands in for the Windows compositor: the same surfaces, shadows and springs, drawn into one Wayland layer-shell surface for each screen. The graphics card does it through
 OpenGL ES 3; without one, or with `SMOOTH_SOFTWARE=1`, the processor does. Only what changed is drawn again, and nothing at all while nothing moves. The blur behind the

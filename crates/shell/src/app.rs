@@ -264,6 +264,11 @@ impl App {
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
         st.shell = run.shell;
+        #[cfg(not(windows))]
+        if let Some(c) = os::clothes::last_accent().filter(|_| run.shell) {
+            // The programs around wear it already. It would only flicker until the wallpaper has been looked at.
+            st.accent = c;
+        }
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
         st.own = store::load(&file("events.json"));
@@ -1190,16 +1195,6 @@ impl App {
         smooth_core::i18n::set_language(smooth_core::i18n::resolve(&cfg.general.language, sys.language));
         smooth_core::i18n::set_typed(&util::typed_languages());
         self.gfx.shared.set_locale(smooth_core::i18n::tag());
-        let dark = match cfg.look.theme {
-            Theme::Dark => true,
-            Theme::Light => false,
-            Theme::Auto => sys.dark,
-        };
-        let accent = match cfg.look.accent.as_str() {
-            "windows" => sys.accent.map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))),
-            c => Color::parse(c),
-        };
-        let accent = accent.unwrap_or(self.st.accent);
         self.motion = Motion {
             style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
             speed: match cfg.look.speed {
@@ -1209,7 +1204,11 @@ impl App {
             },
             reduced: !sys.animations,
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.pal = palette(&self.st.cfg, &self.st.look, self.st.accent);
+        #[cfg(not(windows))]
+        if self.run.shell {
+            os::clothes::wear_soon(&self.st.pal);
+        }
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -2290,6 +2289,26 @@ fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: 
 }
 
 /// Start the interface and stay in it until the end.
+/// The colours the settings ask for. `wall` is the accent out of the wallpaper.
+fn palette(cfg: &Config, sys: &util::SystemLook, wall: Color) -> Palette {
+    let dark = match cfg.look.theme {
+        Theme::Dark => true,
+        Theme::Light => false,
+        Theme::Auto => sys.dark,
+    };
+    let accent = match cfg.look.accent.as_str() {
+        "windows" => sys.accent.map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))),
+        c => Color::parse(c),
+    };
+    Palette::new(dark, accent.unwrap_or(wall), cfg.look.tint)
+}
+/// Before a session of Smooth begins: the programs of KDE are to wear its look from the start.
+#[cfg(not(windows))]
+pub fn dress() -> std::io::Result<()> {
+    let wall = os::clothes::last_accent().unwrap_or(smooth_core::color::rgb(0x7aa2f7));
+    os::clothes::dress(&palette(&Config::load(&file("config.toml")), &util::system_look(), wall))
+}
+
 pub fn start(run: Run) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
     // Animations need it for as long as the thread runs.

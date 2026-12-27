@@ -82,6 +82,12 @@ pub fn hand_over() {
 }
 /// When the session ends all at once, nobody is left to give anything back. Then the next one begins with that.
 pub fn tidy() {
+    use smooth_platform::clothes;
+    if clothes::worn() && !clothes::in_session() {
+        if let Err(e) = clothes::undress() {
+            eprintln!("the look of the programs could not be given back: {e}");
+        }
+    }
     let left = || taskbar::hidden() || keys::taken_over();
     if !crate::install::autostart() && !running() && left() {
         for _ in 0..20 {

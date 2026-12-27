@@ -10,6 +10,8 @@ forget() {
     rm -f "$dir/smooth.conf"
     rmdir "$dir" 2>/dev/null
     systemctl --user daemon-reload
+    # The programs look as the user has set it again.
+    [ -x /usr/bin/smooth ] && /usr/bin/smooth --undress
 }
 
 case "$1" in
@@ -45,6 +47,8 @@ trap 'forget; exit 0' TERM INT HUP
 # Settings of Plasma that differ in this session. What the user has chosen still goes first.
 # Fedora adds its own directory only where none are named, so it is named here too.
 export XDG_CONFIG_DIRS="/usr/share/smooth/xdg:${XDG_CONFIG_DIRS:-/etc/xdg:/usr/share/kde-settings/kde-profile/default/xdg}"
+# Colours and window frames, before anybody has read them.
+/usr/bin/smooth --dress
 start=/usr/libexec/plasma-dbus-run-session-if-needed
 [ -x "$start" ] || start=
 $start /usr/bin/startplasma-wayland &

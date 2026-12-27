@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Description": "Window frames in the shapes of Smooth",
+        "EnabledByDefault": false,
+        "Id": "io.github.fursonek.smooth.frame",
+        "License": "GPL-3.0-only",
+        "Name": "Smooth"
+    },
+    "org.kde.kdecoration3": {
+        "blur": false,
+        "recommendedBorderSize": "None"
+    }
+}

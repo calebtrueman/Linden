@@ -50,6 +50,9 @@ pub mod wins;
 #[cfg(not(windows))]
 #[path = "linux/bus.rs"]
 pub mod bus;
+#[cfg(not(windows))]
+#[path = "linux/clothes.rs"]
+pub mod clothes;
 mod dance;
 #[cfg(not(windows))]
 #[path = "linux/desk.rs"]

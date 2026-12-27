@@ -107,6 +107,15 @@ fn main() {
         // At every login: whoever was cut off by the end of the last session is given their shortcuts back.
         #[cfg(not(windows))]
         "--tidy" => guard::tidy(),
+        // Around a session of Smooth: its look for all programs, and the user's own again.
+        #[cfg(not(windows))]
+        "--dress" | "--undress" => {
+            let done = if first == "--dress" { app::dress() } else { smooth_platform::clothes::undress() };
+            if let Err(e) = done {
+                eprintln!("{}: {e}", smooth_core::APP);
+                std::process::exit(1);
+            }
+        }
         "--quit" => {
             // Come back only when it is gone, so that whatever follows can start a new one.
             if let Some(pid) = win::call(win::Call::Quit) {

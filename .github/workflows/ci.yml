@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     container: fedora:latest
     steps:
-      - run: dnf install -y git gcc rustup rpm-build pulseaudio-libs-devel libxkbcommon-devel google-noto-sans-fonts
+      - run: dnf install -y git gcc rustup rpm-build pulseaudio-libs-devel libxkbcommon-devel google-noto-sans-fonts cmake gcc-c++ extra-cmake-modules kdecoration-devel kf6-kcoreaddons-devel qt6-qtbase-devel
       - uses: actions/checkout@v4
       - run: rustup-init -y --profile minimal -c rustfmt,clippy && echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: cargo clippy --workspace --all-targets --locked --keep-going

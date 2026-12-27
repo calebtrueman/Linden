@@ -105,7 +105,15 @@ fn config_dirs() -> Vec<PathBuf> {
 }
 /// One setting of KDE. The group is written without the outer brackets: `General`, `a][b`.
 pub fn kde(file: &str, g: &str, key: &str) -> Option<String> {
-    config_dirs().iter().filter_map(|d| std::fs::read_to_string(d.join(file)).ok()).find_map(|t| value(&t, g, key)).filter(|v| !v.is_empty())
+    let mut dirs = config_dirs();
+    // Where the session wears our look, the user's own was put aside.
+    if let Some(own) = crate::clothes::own(file, g, key) {
+        if own.is_some() {
+            return own;
+        }
+        dirs.remove(0);
+    }
+    dirs.iter().filter_map(|d| std::fs::read_to_string(d.join(file)).ok()).find_map(|t| value(&t, g, key)).filter(|v| !v.is_empty())
 }
 fn colour(s: &str) -> Option<u32> {
     if let Some(h) = s.strip_prefix('#') {

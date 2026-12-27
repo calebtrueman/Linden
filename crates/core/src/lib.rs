@@ -2,6 +2,8 @@
 pub mod agents;
 pub mod bubble;
 pub mod calc;
+#[cfg(not(windows))]
+pub mod clothes;
 pub mod codes;
 pub mod config;
 pub mod date;
