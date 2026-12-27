@@ -169,9 +169,29 @@ void main() {
     colour = sum / all;
 }";
 
+/// The numbers the programs are given, and where each is in the list below. They are asked for some thousand times for a
+/// picture, too often to look for them by name.
+const NAMES: [&CStr; 15] = [c"box", c"screen", c"opacity", c"kind", c"v", c"m", c"size", c"level", c"ta", c"tb", c"cuts", c"cut", c"how", c"way", c"sigma"];
+const BOX: usize = 0;
+const SCREEN: usize = 1;
+const OPACITY: usize = 2;
+const KIND: usize = 3;
+const V: usize = 4;
+const M: usize = 5;
+const SIZE: usize = 6;
+const LEVEL: usize = 7;
+const TA: usize = 8;
+const TB: usize = 9;
+const CUTS_N: usize = 10;
+const CUT: usize = 11;
+const HOW: usize = 12;
+const WAY: usize = 13;
+const SIGMA: usize = 14;
+
 struct Program {
     id: c_uint,
-    at: HashMap<&'static str, c_int>,
+    /// Those of the other program are not found, and OpenGL passes over them.
+    at: [c_int; NAMES.len()],
 }
 struct Texture {
     id: c_uint,
@@ -295,9 +315,8 @@ impl Gpu {
         let ext = text((egl.eglQueryString)(display, 0x3055));
         let swap = [("EGL_KHR_swap_buffers_with_damage", c"eglSwapBuffersWithDamageKHR"), ("EGL_EXT_swap_buffers_with_damage", c"eglSwapBuffersWithDamageEXT")];
         let swap = swap.iter().filter(|s| ext.contains(s.0)).map(|s| find(s.1.as_ptr())).find(|p| !p.is_null());
-        let colours = ["box", "screen", "opacity", "kind", "v", "m", "size", "level", "ta", "tb", "cuts", "cut", "how"];
-        let colours = program(&gl, COLOURS, &colours).map_err(end)?;
-        let soft = program(&gl, SOFT, &["box", "screen", "ta", "way", "sigma", "level"]).map_err(end)?;
+        let colours = program(&gl, COLOURS).map_err(end)?;
+        let soft = program(&gl, SOFT).map_err(end)?;
         let (mut below, mut frame) = ([0; 3], 0);
         (gl.glGenTextures)(3, below.as_mut_ptr());
         (gl.glGenFramebuffers)(1, &mut frame);
@@ -450,9 +469,9 @@ impl Gpu {
     unsafe fn ready(&self, (w, h): (i32, i32)) {
         let (gl, p) = (&self.gl, &self.colours);
         (gl.glUseProgram)(p.id);
-        (gl.glUniform2f)(p.at["screen"], w as f32, h as f32);
-        (gl.glUniform1i)(p.at["ta"], 0);
-        (gl.glUniform1i)(p.at["tb"], 1);
+        (gl.glUniform2f)(p.at[SCREEN], w as f32, h as f32);
+        (gl.glUniform1i)(p.at[TA], 0);
+        (gl.glUniform1i)(p.at[TB], 1);
         (gl.glEnable)(BLEND);
         (gl.glBlendFunc)(ONE, ONE_MINUS_ALPHA);
     }
@@ -482,26 +501,26 @@ impl Gpu {
         let cuts = &i.cuts[i.cuts.len().saturating_sub(CUTS)..];
         let boxes: Vec<f32> = cuts.iter().flat_map(|(r, _)| [r.x0, r.y0, r.x1, r.y1]).collect();
         let how: Vec<f32> = cuts.iter().flat_map(|(r, out)| [r.r, *out as u32 as f32]).collect();
-        (gl.glUniform1i)(p.at["cuts"], cuts.len() as c_int);
+        (gl.glUniform1i)(p.at[CUTS_N], cuts.len() as c_int);
         if !cuts.is_empty() {
-            (gl.glUniform4fv)(p.at["cut"], cuts.len() as c_int, boxes.as_ptr());
-            (gl.glUniform2fv)(p.at["how"], cuts.len() as c_int, how.as_ptr());
+            (gl.glUniform4fv)(p.at[CUT], cuts.len() as c_int, boxes.as_ptr());
+            (gl.glUniform2fv)(p.at[HOW], cuts.len() as c_int, how.as_ptr());
         }
-        (gl.glUniform1f)(p.at["opacity"], i.opacity.min(1.0));
+        (gl.glUniform1f)(p.at[OPACITY], i.opacity.min(1.0));
         let send = |a: &Source, b: &Source| {
             // The places of the parts of a list follow each other.
             for (n, s) in [(0, a), (1, b)] {
-                (gl.glUniform1i)(p.at["kind"] + n, s.kind);
-                (gl.glUniform1f)(p.at["level"] + n, s.level);
-                (gl.glUniform4fv)(p.at["v"] + n, 1, s.v.as_ptr());
-                (gl.glUniform2fv)(p.at["size"] + n, 1, s.size.as_ptr());
-                (gl.glUniformMatrix3x2fv)(p.at["m"] + n, 1, 0, s.m.0.as_ptr());
+                (gl.glUniform1i)(p.at[KIND] + n, s.kind);
+                (gl.glUniform1f)(p.at[LEVEL] + n, s.level);
+                (gl.glUniform4fv)(p.at[V] + n, 1, s.v.as_ptr());
+                (gl.glUniform2fv)(p.at[SIZE] + n, 1, s.size.as_ptr());
+                (gl.glUniformMatrix3x2fv)(p.at[M] + n, 1, 0, s.m.0.as_ptr());
             }
         };
         let fill = || {
             // Of a frame or a shadow only the rim is worth looking at.
             for r in around(area, cuts) {
-                (gl.glUniform4fv)(p.at["box"], 1, [r.x0, r.y0, r.x1, r.y1].map(|v| v as f32).as_ptr());
+                (gl.glUniform4fv)(p.at[BOX], 1, [r.x0, r.y0, r.x1, r.y1].map(|v| v as f32).as_ptr());
                 (gl.glDrawArrays)(5, 0, 4);
             }
         };
@@ -592,10 +611,10 @@ impl Gpu {
         (gl.glDisable)(SCISSOR);
         (gl.glDisable)(BLEND);
         (gl.glUseProgram)(p.id);
-        (gl.glUniform2f)(p.at["screen"], nw as f32, nh as f32);
-        (gl.glUniform4fv)(p.at["box"], 1, [0.0, 0.0, nw as f32, nh as f32].as_ptr());
-        (gl.glUniform1i)(p.at["ta"], 0);
-        (gl.glUniform1f)(p.at["sigma"], (sigma / Q as f32).max(0.1));
+        (gl.glUniform2f)(p.at[SCREEN], nw as f32, nh as f32);
+        (gl.glUniform4fv)(p.at[BOX], 1, [0.0, 0.0, nw as f32, nh as f32].as_ptr());
+        (gl.glUniform1i)(p.at[TA], 0);
+        (gl.glUniform1f)(p.at[SIGMA], (sigma / Q as f32).max(0.1));
         (gl.glBindFramebuffer)(FRAMEBUFFER, self.frame);
         (gl.glViewport)(0, 0, nw, nh);
         for (from, to, way, level) in [(0, 1, [1.0 / nw as f32, 0.0], level), (1, 2, [0.0, 1.0 / nh as f32], 0.0)] {
@@ -603,8 +622,8 @@ impl Gpu {
             (gl.glTexImage2D)(TEXTURE, 0, 0x8058, nw, nh, 0, RGBA, BYTES, std::ptr::null());
             (gl.glFramebufferTexture2D)(FRAMEBUFFER, 0x8CE0, TEXTURE, self.below[to], 0);
             (gl.glBindTexture)(TEXTURE, self.below[from]);
-            (gl.glUniform2f)(p.at["way"], way[0], way[1]);
-            (gl.glUniform1f)(p.at["level"], level);
+            (gl.glUniform2f)(p.at[WAY], way[0], way[1]);
+            (gl.glUniform1f)(p.at[LEVEL], level);
             (gl.glDrawArrays)(5, 0, 4);
         }
         (gl.glBindFramebuffer)(FRAMEBUFFER, target);
@@ -662,7 +681,7 @@ unsafe fn upload(gl: &Gl, t: &mut Texture, size: (u32, u32), data: &[u32]) {
     (gl.glTexParameteri)(TEXTURE, 0x2801, 0x2601);
     t.small = false;
 }
-unsafe fn program(gl: &Gl, colours: &str, names: &[&'static str]) -> Result<Program> {
+unsafe fn program(gl: &Gl, colours: &str) -> Result<Program> {
     let id = (gl.glCreateProgram)();
     for (kind, source) in [(0x8B31, CORNERS), (0x8B30, colours)] {
         let s = (gl.glCreateShader)(kind);
@@ -683,7 +702,7 @@ unsafe fn program(gl: &Gl, colours: &str, names: &[&'static str]) -> Result<Prog
     if ok == 0 {
         return Err("the program for the graphics card does not fit together".into());
     }
-    let at = names.iter().map(|n| (*n, (gl.glGetUniformLocation)(id, CString::new(*n).unwrap().as_ptr()))).collect();
+    let at = NAMES.map(|n| (gl.glGetUniformLocation)(id, n.as_ptr()));
     Ok(Program { id, at })
 }
 
