@@ -89,6 +89,10 @@ fn number(h: isize) -> usize {
     ((h - 16) / 2).max(0) as usize
 }
 
+/// The first and the longest pause between two looks at movements that change nothing on the screen: the soft end of a
+/// fade, or a text that passes by on an island that is hidden. Only what is painted is paced by the compositor.
+const QUIET: (Duration, Duration) = (Duration::from_millis(4), Duration::from_millis(16));
+
 /// The part of the screen a surface takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
@@ -125,6 +129,8 @@ struct Face {
     pending: bool,
     fresh: bool,
     next: Option<Instant>,
+    /// How long to wait with the next look at something that moves where nobody sees it.
+    idle: Duration,
 }
 impl Drop for Face {
     fn drop(&mut self) {
@@ -287,7 +293,7 @@ impl Pane {
         layer.set_exclusive_zone(-1);
         let view = g.view.as_ref()?.get_viewport(&surface, qh, ());
         surface.commit();
-        Some(Face { kind, surface, layer, view, blur: None, window: None, ready: false, size: (0, 0), pending: false, fresh: true, next: None })
+        Some(Face { kind, surface, layer, view, blur: None, window: None, ready: false, size: (0, 0), pending: false, fresh: true, next: None, idle: QUIET.0 })
     }
     /// A click on the bar must not take the keyboard by itself.
     fn let_go(&mut self) {
@@ -341,6 +347,7 @@ impl Pane {
         if f.fresh {
             damage = vec![IRect::new(0, 0, w, h)];
         }
+        let blurs = frame.blur.is_some();
         if let Some(parts) = frame.blur.or_else(|| f.fresh.then(|| s.blurred())) {
             if let (Some(m), Some(c)) = (&g.blur, &g.compositor) {
                 if parts.is_empty() {
@@ -363,13 +370,17 @@ impl Pane {
                 }
             }
         }
-        let moving = f.next.is_some_and(|t| t <= now);
+        if damage.is_empty() {
+            if blurs {
+                f.surface.commit();
+            }
+            f.next = f.next.map(|t| t.max(now + f.idle));
+            f.idle = (f.idle * 2).min(QUIET.1);
+            return;
+        }
+        f.idle = QUIET.0;
         let mut gpu = g.gpu.borrow_mut();
         if let Some(card) = &mut *gpu {
-            if damage.is_empty() {
-                f.surface.commit();
-                return;
-            }
             f.view.set_destination(f.size.0, f.size.1);
             // It belongs to the picture that is handed over below.
             f.surface.frame(qh, who);
@@ -393,37 +404,32 @@ impl Pane {
         for b in &mut self.buffers {
             join(&mut b.stale, &damage);
         }
-        if !damage.is_empty() || self.buffers.is_empty() {
-            let at = match self.buffers.iter().position(|b| b.free) {
-                Some(i) => i,
-                None if self.buffers.len() < 3 => {
-                    let Some(mut b) = g.shm.as_ref().and_then(|s| buffer(s, w, h, qh, who)) else { return };
-                    b.stale = vec![IRect::new(0, 0, w, h)];
-                    self.buffers.push(b);
-                    self.buffers.len() - 1
-                }
-                None => {
-                    // The compositor still reads all of them. It says when it is done with one.
-                    f.next = Some(now);
-                    return;
-                }
-            };
-            let b = &mut self.buffers[at];
-            let px = unsafe { std::slice::from_raw_parts_mut(b.px, b.len) };
-            s.paint(px, w as usize, &std::mem::take(&mut b.stale));
-            b.free = false;
-            f.surface.attach(Some(&b.buf), 0, 0);
-            for d in &damage {
-                f.surface.damage_buffer(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0);
+        let at = match self.buffers.iter().position(|b| b.free) {
+            Some(i) => i,
+            None if self.buffers.len() < 3 => {
+                let Some(mut b) = g.shm.as_ref().and_then(|s| buffer(s, w, h, qh, who)) else { return };
+                b.stale = vec![IRect::new(0, 0, w, h)];
+                self.buffers.push(b);
+                self.buffers.len() - 1
             }
-            f.view.set_destination(f.size.0, f.size.1);
+            None => {
+                // The compositor still reads all of them. What has changed must not be forgotten until one is free.
+                (f.fresh, f.next) = (true, Some(now + f.idle));
+                return;
+            }
+        };
+        let b = &mut self.buffers[at];
+        let px = unsafe { std::slice::from_raw_parts_mut(b.px, b.len) };
+        s.paint(px, w as usize, &std::mem::take(&mut b.stale));
+        b.free = false;
+        f.surface.attach(Some(&b.buf), 0, 0);
+        for d in &damage {
+            f.surface.damage_buffer(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0);
         }
+        f.view.set_destination(f.size.0, f.size.1);
         f.fresh = false;
-        // Nothing asks to be told about the next picture when nothing moves.
-        if moving || !damage.is_empty() {
-            f.surface.frame(qh, who);
-            f.pending = true;
-        }
+        f.surface.frame(qh, who);
+        f.pending = true;
         f.surface.commit();
     }
 }
