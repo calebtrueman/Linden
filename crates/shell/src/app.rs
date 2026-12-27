@@ -1,5 +1,6 @@
 //! The program: one thread that waits, hears what happened, changes the state and repaints
 //! what the change touched. Between events it sleeps.
+use crate::clips::LINGER;
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
 use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
@@ -581,6 +582,7 @@ impl App {
             }
             Tick::Pill => {
                 let now = Instant::now();
+                self.linger(now);
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
                     self.st.toast = None;
                 }
@@ -1769,6 +1771,10 @@ impl App {
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
+                if !self.st.unseen.is_empty() && self.st.cfg.home.notifications {
+                    self.st.tab = Tab::Notes;
+                }
+                self.look_at_notes();
             }
             What::Calendar => {
                 self.st.now = util::local_now();
@@ -1932,6 +1938,11 @@ impl App {
     }
     /// Let the pill say something.
     pub fn toast(&mut self, n: notify::Note) {
+                self.st.unseen.retain(|id| self.st.notes.iter().any(|n| n.id == *id));
+                if cfg!(not(windows)) {
+                    self.st.unseen.extend(fresh.iter().map(|n| n.id));
+                }
+                self.look_at_notes();
         // The same thing said twice: by a program and by the phone, or as a balloon that Windows
         // turns into a notification.
         let text = format!("{}\n{}", n.title, n.body);
@@ -1939,6 +1950,27 @@ impl App {
         self.said = (text, Instant::now());
         if again || self.told_by_shot(&n.aumid) {
             return;
+    /// Whoever points at the pill is reading it or about to click. What it says does not go from under them, or the
+    /// click would open something else.
+    fn linger(&mut self, now: Instant) {
+        if cfg!(windows) || !matches!(self.hover, Some((_, Slot::Bar(Island::Pill), _))) {
+            return;
+        }
+        // What the desktop itself says for a moment, such as the brightness, asks for no click.
+        if let Some(t) = self.st.toast.as_mut().filter(|t| t.until <= now && !(t.note.id == 0 && t.to == To::Sender)) {
+            t.until = now + LINGER;
+        }
+        if let Some(c) = self.st.code.as_mut().filter(|c| c.until <= now && !c.copied) {
+            c.until = now + LINGER;
+        }
+    }
+    /// The notifications are on show, so none of them is news any more.
+    pub fn look_at_notes(&mut self) {
+        if !self.st.unseen.is_empty() && self.panel() == Some(&What::Home) && crate::views::home::tab(&self.st) == Some(Tab::Notes) {
+            self.st.unseen.clear();
+            self.dirty |= topic::PILL;
+        }
+    }
         }
         // The agents of T3 Code are told about by `agents`, which knows the thread.
         if self.st.cfg.alerts.agents != Agents::Off && self.st.t3().is_some_and(|a| a.id == self.st.sender(&n)) {

@@ -477,6 +477,8 @@ pub struct State {
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
+    /// Those that came since somebody last looked at the list.
+    pub unseen: Vec<u32>,
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
@@ -574,6 +576,7 @@ impl State {
             top: vec![],
             notes: vec![],
             notes_denied: false,
+            unseen: vec![],
             toast: None,
             code: None,
             shot: None,

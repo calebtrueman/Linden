@@ -173,6 +173,7 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Act::Paste(id) => self.paste(id),
+                self.look_at_notes();
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
@@ -248,6 +249,7 @@ impl App {
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;
             }
+                self.st.unseen.clear();
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
                     if self.copy(&c.digits) {
@@ -552,6 +554,7 @@ impl App {
         }
         if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) {
             self.st.toast = None;
+            self.st.unseen.retain(|n| *n != id);
         }
         self.dirty |= topic::NOTES;
     }
