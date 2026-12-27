@@ -47,7 +47,8 @@ Item {
         open: true
         unlock: Words.tr("Sign in")
         name: root.other ? "" : root.person ? root.person.realName || root.person.name : ""
-        avatar: !root.other && root.person ? root.person.icon : ""
+        // Who has no picture gets one from SDDM that is the same for everybody. The letter says more, as on the lock screen.
+        avatar: !root.other && root.person && !/\/faces\/\.face\.icon$/.test(root.person.icon) ? root.person.icon : ""
         askName: root.other
         caps: capsLock.locked
         // What the user has in the session, if Smooth could leave it here. Then the one of the system.
