@@ -22,6 +22,8 @@ const DISPLAY: f32 = 28.0;
 /// The sizes that text has: remarks, details, text, headings, titles, and two for what is to be seen from afar.
 /// Whatever a view asks for goes to the nearest one, so that all of them have the same few.
 const SCALE: [f32; 7] = [11.0, 12.0, 13.0, HEADING, 20.0, DISPLAY, 40.0];
+/// How much smaller a line may be so that it still fits.
+const TIGHT: f32 = 0.9;
 /// The size on the scale. What is much smaller or larger than it is part of a drawing, such as a letter in place of an icon.
 fn step(size: f32) -> f32 {
     if !(10.0..=44.0).contains(&size) {
@@ -189,7 +191,11 @@ impl Shared {
         }
         let mut b = self.layout(&mut f.system, text, size, k, weight, wrap, wrap.then_some((room.0 + 0.5, room.1)));
         if !wrap && extent(&b).0 > room.0 + 0.5 {
-            b = self.layout(&mut f.system, text, size, k, weight, false, Some((room.0, size * LINE)));
+            // A little smaller is better than cut short. In both places, so that a heading stays one.
+            b = self.layout(&mut f.system, text, size * TIGHT, k * TIGHT, weight, false, None);
+            if extent(&b).0 > room.0 + 0.5 {
+                b = self.layout(&mut f.system, text, size, k, weight, false, Some((room.0, size * LINE)));
+            }
         }
         let l = Rc::new(Laid::new(&b));
         if f.laid.len() >= TEXTS {
@@ -596,7 +602,7 @@ impl<'a> Painter<'a> {
         let sh = self.shared;
         if let Some(cut) = sh.cut.borrow_mut().as_mut() {
             let (w, h) = sh.measure(s, t.size, t.weight, t.wrap.then_some(a.w));
-            if a.w > 0.0 && if t.wrap { h > a.h + 0.5 } else { w > a.w + 0.5 } {
+            if a.w > 0.0 && if t.wrap { h > a.h + 0.5 } else { w * TIGHT > a.w + 0.5 } {
                 cut.insert(s.to_string());
             }
         }
@@ -814,6 +820,19 @@ mod tests {
         let t = TextStyle { size: 40.0, weight: 400, align: Align::Center, color: Color::WHITE, wrap: false };
         let sun = draw(64, 64, |p| p.text("☀️", rect(0.0, 0.0, 64.0, 64.0), t))[32 * 64 + 32];
         assert!(sun >> 16 & 255 > 200 && sun & 255 < 140, "{sun:x}");
+    }
+    #[test]
+    fn a_line_gets_smaller_before_it_is_cut() {
+        let sh = Shared::new();
+        let text = "Weather and accounts";
+        let w = sh.measure(text, 13.0, 400, None).0;
+        let letters = |room: f32| {
+            let l = sh.laid(&mut sh.fonts.borrow_mut(), text, (13.0, 1.0), 400, false, (room, 20.0));
+            assert!(l.lines[0].w <= room + 0.5);
+            l.lines[0].glyphs.len()
+        };
+        assert_eq!(letters(w * 0.93), letters(w));
+        assert!(letters(w * 0.7) < letters(w));
     }
     #[test]
     fn text_has_a_few_sizes() {

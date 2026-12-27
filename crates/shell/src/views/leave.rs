@@ -5,7 +5,7 @@ use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 
 const PAD: f32 = 28.0;
-const TILE: (f32, f32) = (104.0, 96.0);
+const TILE: (f32, f32) = (122.0, 96.0);
 const GAP: f32 = 10.0;
 const APP: f32 = 30.0;
 /// More open programs than this are only counted.
