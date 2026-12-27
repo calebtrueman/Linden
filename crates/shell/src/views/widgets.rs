@@ -128,6 +128,10 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 ui.spot(r, &name, 16.0, Act::Url(crate::state::disk_folder(d)));
             }
             a.cut_top(6.0);
+            #[cfg(not(windows))]
+            if !super::system::opens("ms-settings:storagesense") {
+                return;
+            }
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
         }
         Island::Ai => limits(ui, a),

@@ -461,7 +461,9 @@ impl App {
                 let _ = s.refresh(&self.st, self.motion, &self.shown, topic::ALL);
             }
         }
-        let wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
+        let mut wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
+        // Wallpapers take longest: after everything else, and from the top.
+        wanted.sort_by_cached_key(|k| k.strip_prefix("wall:").map(|p| self.st.wallpapers.iter().position(|w| w == p)));
         self.take_off();
         if std::mem::take(&mut self.reveal) {
             if let Some((n, slot)) = self.front() {
@@ -1092,7 +1094,10 @@ impl App {
                 self.windows();
             }
             #[cfg(not(windows))]
-            Msg::Desk(on, at) => self.open_menu(What::Menu(Menu::Desk(on)), at.0, at.1, at.2),
+            Msg::Desk(on, (monitor, x, y)) => {
+                let Some((x, y)) = self.screen(monitor).map(|s| s.point(x, y)) else { return };
+                self.open_menu(What::Menu(Menu::Desk(on)), monitor, x, y);
+            }
             #[cfg(not(windows))]
             Msg::Say(text) => self.say(&text, ""),
             #[cfg(not(windows))]
@@ -1393,7 +1398,9 @@ impl App {
         }
         #[cfg(not(windows))]
         {
-            let h = if on || c.bar.hide == Hide::Never { crate::layout::STRIP } else { 0.0 };
+            // The desktop counts in units of the screen, and the bar in ours, which the user can make larger.
+            let k = self.screens.first().map_or(1.0, |s| s.scale / s.m.scale);
+            let h = if on || c.bar.hide == Hide::Never { crate::layout::STRIP * k } else { 0.0 };
             let (top, bottom) = if c.bar.edge == Edge::Top { (h, 0.0) } else { (0.0, h) };
             crate::desktop::tell(crate::desktop::Cmd::Look(self.st.pal.accent, top, bottom));
         }
@@ -1789,6 +1796,14 @@ impl App {
                 let _ = self.to.setup.send(os::setup::Cmd::Refresh);
                 self.st.drafts.insert(Field::Layout, TextBox::default());
                 match p {
+                    Page::Wallpaper => {
+                        let (x, y) = self.screens.first().map_or((0, 0), |s| (s.m.x, s.m.y));
+                        self.st.wall = match os::wallpaper::current(x, y) {
+                            os::wallpaper::Picture::File(f) => f,
+                            os::wallpaper::Picture::Colour(..) => String::new(),
+                        };
+                        jobs::wallpapers(&self.link);
+                    }
                     Page::Network => {
                         self.forget_password();
                         self.after(Tick::Rescan, 0);

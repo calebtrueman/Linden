@@ -107,6 +107,8 @@ pub enum Page {
     #[cfg(not(windows))]
     Display,
     #[cfg(not(windows))]
+    Wallpaper,
+    #[cfg(not(windows))]
     Sound,
     #[cfg(not(windows))]
     Network,
@@ -135,7 +137,7 @@ pub enum Page {
 impl Page {
     /// Those of the system, which Windows has windows of its own for.
     #[cfg(not(windows))]
-    pub const SYSTEM: [Page; 8] = [Page::Display, Page::Sound, Page::Network, Page::Mouse, Page::Keyboard, Page::Power, Page::Defaults, Page::More];
+    pub const SYSTEM: [Page; 9] = [Page::Display, Page::Wallpaper, Page::Sound, Page::Network, Page::Mouse, Page::Keyboard, Page::Power, Page::Defaults, Page::More];
     #[cfg(windows)]
     pub const SYSTEM: [Page; 0] = [];
     pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
@@ -293,6 +295,9 @@ pub enum Act {
     #[cfg(not(windows))]
     Choose(String, i32),
     Wallpaper(String),
+    /// Let the user look for a picture.
+    #[cfg(not(windows))]
+    OwnWallpaper,
     ScreenDay(i64),
     Url(String),
     Reveal(String),
@@ -494,6 +499,9 @@ pub struct State {
     pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
+    /// The one of them that is on the screen.
+    #[cfg(not(windows))]
+    pub wall: String,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
 
@@ -584,6 +592,8 @@ impl State {
             update: Update::default(),
             wallpaper: None,
             wallpapers: vec![],
+            #[cfg(not(windows))]
+            wall: String::new(),
             recent: vec![],
             timer: None,
             tab: Tab::Stash,

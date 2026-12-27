@@ -75,6 +75,8 @@ pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
         Remove::No => vec![],
         // Steam asks by itself, and the list of Windows has a button of its own.
         Remove::Steam(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Uninstall(id.into()))],
+        #[cfg(not(windows))]
+        Remove::List if !crate::views::system::opens("ms-settings:appsfeatures") => vec![],
         Remove::List => vec![(g::DELETE, tr("Uninstall…"), Act::Url("ms-settings:appsfeatures".into()))],
         Remove::Package(_) | Remove::Entry(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Open(What::Menu(Menu::Uninstall(id.into()))))],
     };
@@ -143,11 +145,12 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
     }
     for (name, url, glyph) in PAGES {
-        // Pages only Windows has.
-        if cfg!(not(windows)) && url.starts_with("windowsdefender:") {
-            continue;
-        }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+            // Some are only on Windows, and some come with programs that may not be installed.
+            #[cfg(not(windows))]
+            if !crate::views::system::opens(url) {
+                continue;
+            }
             v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));
         }
     }

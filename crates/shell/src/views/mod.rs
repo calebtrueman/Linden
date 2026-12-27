@@ -102,7 +102,7 @@ pub fn topics(w: &What) -> u32 {
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
         #[cfg(not(windows))]
-        What::Settings(p) if Page::SYSTEM.contains(p) => VIEW | EDIT | ICONS | SOUND | NET | POWER,
+        What::Settings(p) if Page::SYSTEM.contains(p) => VIEW | EDIT | ICONS | SOUND | NET | POWER | WALL,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
     }
 }

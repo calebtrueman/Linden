@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 pub enum Msg {
     /// The right button on the desktop: on what, on which screen, and where.
     #[cfg(not(windows))]
-    Desk(crate::desktop::On, (isize, f32, f32)),
+    Desk(crate::desktop::On, (isize, i32, i32)),
     /// A message of our own.
     #[cfg(not(windows))]
     Say(String),

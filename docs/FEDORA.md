@@ -42,10 +42,11 @@ when you change them in the settings of Smooth. What you had chosen in Plasma is
 computer was switched off in the middle, that happens at the next login to *Plasma*. Colours, icons and window frames that you
 change in *System Settings* during a session of Smooth do not last.
 
-**The settings of the system are pages of Smooth**: display and night light, sound, network and Bluetooth, mouse and touchpad,
+**The settings of the system are pages of Smooth**: display and night light, wallpaper, sound, network and Bluetooth, mouse and touchpad,
 keyboard, power and sleep, and default apps. KWin and the services of Plasma still keep the values, so they are the same in both
 sessions. A new resolution goes back by itself after 15 seconds unless you confirm it. What is needed less often, such as printers,
 accounts, VPN and pairing a Bluetooth device, still opens the window of Plasma.
+What is not installed is not offered: About this PC needs `kinfocenter`, and printers need the print manager of Plasma.
 
 The Windows key opens the search of Smooth, so **Alt+Space** no longer opens KRunner. Alt+F2 still does: it can run any command.
 

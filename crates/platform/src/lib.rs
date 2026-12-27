@@ -67,6 +67,9 @@ pub mod folder;
 #[path = "linux/host.rs"]
 pub mod host;
 #[cfg(not(windows))]
+#[path = "linux/jxl.rs"]
+mod jxl;
+#[cfg(not(windows))]
 #[path = "linux/kwin.rs"]
 mod kwin;
 mod pixels;

@@ -21,6 +21,9 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
         return image::load(p, crate::jobs::BIG).ok().or_else(|| apps::preview(p, 256));
     }
     if let Some(p) = key.strip_prefix("wall:") {
+        #[cfg(not(windows))]
+        return smooth_platform::wallpaper::small(p);
+        #[cfg(windows)]
         return image::load(p, 280).ok();
     }
     if let Some(p) = key.strip_prefix(FACE) {

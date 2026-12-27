@@ -834,7 +834,7 @@ impl Desk {
     fn menu(&self, on: On) {
         if let Some(s) = self.pointer.and_then(|n| self.screens.get(n)) {
             let k = s.m.scale;
-            self.link.send(Msg::Desk(on, (s.m.id, self.here.0 * k, self.here.1 * k)));
+            self.link.send(Msg::Desk(on, (s.m.id, (self.here.0 * k) as i32, (self.here.1 * k) as i32)));
         }
     }
     fn drag(&mut self, p: &Press) {

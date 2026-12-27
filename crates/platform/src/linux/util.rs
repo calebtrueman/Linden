@@ -276,37 +276,60 @@ pub(crate) fn which(program: &str) -> Option<PathBuf> {
     }
     std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(program)).find(|p| there(p))
 }
-/// The page of the system settings that says the same as one of Windows.
-fn page(uri: &str) -> &'static str {
+/// What says the same as a page of the settings of Windows: the first of these that is installed.
+fn page(uri: &str) -> &'static [&'static [&'static str]] {
     let p = uri.trim_start_matches("ms-settings:").split('?').next().unwrap_or("");
     match p {
-        "display" | "display-advanced" | "display-arrange" => "kcm_kscreen",
-        "nightlight" => "kcm_nightlight",
-        "sound" | "sound-more" => "kcm_pulseaudio",
-        "notifications" | "quiethours" | "privacy-notifications" => "kcm_notifications",
-        "powersleep" | "batterysaver" | "power" => "kcm_powerdevilprofilesconfig",
-        "network" | "network-status" | "network-wifi" | "network-ethernet" | "network-vpn" | "privacy-location" => "kcm_networkmanagement",
-        "bluetooth" | "connecteddevices" => "kcm_bluetooth",
-        "printers" => "kcm_printer_manager",
-        "mousetouchpad" | "mouse" => "kcm_mouse",
-        "devices-touchpad" => "kcm_touchpad",
-        "typing" | "keyboard" | "easeofaccess-keyboard" => "kcm_keyboard",
-        "personalization" => "kcm_lookandfeel",
-        "personalization-background" | "background" => "kcm_wallpaper",
-        "colors" | "personalization-colors" => "kcm_colors",
-        "fonts" => "kcm_fonts",
-        "lockscreen" => "kcm_screenlocker",
-        "taskbar" => "kcm_keys",
-        "appsfeatures" | "defaultapps" => "kcm_componentchooser",
-        "startupapps" => "kcm_autostart",
-        "dateandtime" => "kcm_clock",
-        "regionlanguage" | "regionformatting" => "kcm_regionandlang",
-        "yourinfo" | "emailandaccounts" | "otherusers" => "kcm_users",
-        "windowsupdate" => "kcm_updates",
-        "about" => "kcm_about-distro",
-        "easeofaccess" | "easeofaccess-display" => "kcm_access",
-        _ => "",
+        "all" => &[&["systemsettings"]],
+        "display" | "display-advanced" | "display-arrange" => &[&["systemsettings", "kcm_kscreen"]],
+        "nightlight" => &[&["systemsettings", "kcm_nightlight"]],
+        "sound" | "sound-more" => &[&["systemsettings", "kcm_pulseaudio"]],
+        "notifications" | "quiethours" | "privacy-notifications" => &[&["systemsettings", "kcm_notifications"]],
+        "powersleep" | "batterysaver" | "power" => &[&["systemsettings", "kcm_powerdevilprofilesconfig"]],
+        "network" | "network-status" | "network-wifi" | "network-ethernet" | "network-vpn" | "privacy-location" => &[&["systemsettings", "kcm_networkmanagement"]],
+        "bluetooth" | "connecteddevices" => &[&["systemsettings", "kcm_bluetooth"]],
+        "printers" => &[&["systemsettings", "kcm_printer_manager"], &["system-config-printer"]],
+        "mousetouchpad" | "mouse" => &[&["systemsettings", "kcm_mouse"]],
+        "devices-touchpad" => &[&["systemsettings", "kcm_touchpad"]],
+        "typing" | "keyboard" | "easeofaccess-keyboard" => &[&["systemsettings", "kcm_keyboard"]],
+        "personalization" => &[&["systemsettings", "kcm_lookandfeel"]],
+        "personalization-background" | "background" => &[&["systemsettings", "kcm_wallpaper"]],
+        "colors" | "personalization-colors" => &[&["systemsettings", "kcm_colors"]],
+        "fonts" => &[&["systemsettings", "kcm_fonts"]],
+        "lockscreen" => &[&["systemsettings", "kcm_screenlocker"]],
+        "taskbar" => &[&["systemsettings", "kcm_keys"]],
+        "defaultapps" => &[&["systemsettings", "kcm_componentchooser"]],
+        "startupapps" => &[&["systemsettings", "kcm_autostart"]],
+        "dateandtime" => &[&["systemsettings", "kcm_clock"]],
+        "regionlanguage" | "regionformatting" => &[&["systemsettings", "kcm_regionandlang"]],
+        "yourinfo" | "emailandaccounts" | "otherusers" => &[&["systemsettings", "kcm_users"]],
+        "easeofaccess" | "easeofaccess-display" => &[&["systemsettings", "kcm_access"]],
+        "appsfeatures" => &[&["plasma-discover", "--mode", "installed"], &["gnome-software", "--mode", "installed"]],
+        "windowsupdate" => &[&["plasma-discover", "--mode", "update"], &["gnome-software", "--mode", "updates"]],
+        "storagesense" => &[&["filelight"], &["baobab"]],
+        "about" => &[&["kinfocenter"]],
+        _ => &[],
     }
+}
+/// The settings of Plasma show nothing at all for a page that is not installed.
+fn there(v: &[&str]) -> bool {
+    which(v[0]).is_some()
+        && v.get(1).filter(|m| m.starts_with("kcm_")).is_none_or(|m| {
+            let own = std::env::var("QT_PLUGIN_PATH").unwrap_or_default();
+            let dirs: Vec<PathBuf> = own
+                .split(':')
+                .filter(|d| !d.is_empty())
+                .chain(["/usr/lib64/qt6/plugins", "/usr/lib/qt6/plugins", "/usr/lib/x86_64-linux-gnu/qt6/plugins", "/usr/lib/aarch64-linux-gnu/qt6/plugins"])
+                .map(|d| Path::new(d).join("plasma/kcms"))
+                .filter(|d| d.is_dir())
+                .collect();
+            // Somewhere else altogether: nobody can tell.
+            dirs.is_empty() || dirs.iter().any(|d| ["systemsettings", "systemsettings_qwidgets"].iter().any(|k| d.join(k).join(format!("{m}.so")).is_file()))
+        })
+}
+/// Whether there is something to open for a page of the settings.
+pub fn has_page(uri: &str) -> bool {
+    page(uri).iter().any(|v| there(v))
 }
 /// The program that does what one of Windows does.
 fn program(target: &str) -> Option<&'static [&'static str]> {
@@ -331,8 +354,8 @@ pub fn open(target: &str) -> bool {
         return spawn(v[0], &s(v), None, token);
     }
     if target.starts_with("ms-settings:") {
-        let p = page(target);
-        return spawn("systemsettings", &s(&["systemsettings", p][..if p.is_empty() { 1 } else { 2 }]), None, token);
+        let v = page(target).iter().find(|v| there(v)).copied().unwrap_or(&["systemsettings"]);
+        return spawn(v[0], &s(v), None, token);
     }
     ["kde-open", "xdg-open", "gio"].into_iter().any(|p| spawn(p, &if p == "gio" { s(&["gio", "open", target]) } else { s(&[p, target]) }, None, token.clone()))
 }

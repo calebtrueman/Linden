@@ -20,6 +20,10 @@ Recommends:     libwayland-egl libglvnd-egl mesa-dri-drivers
 Recommends:     spectacle
 # The pages for the system: screens and default apps, and a helper for new Bluetooth devices.
 Recommends:     libkscreen xdg-utils bluedevil
+# Reads the wallpapers of Fedora several times faster than we do.
+Recommends:     libjxl
+# About this PC, printers, and what fills the disk.
+Recommends:     kinfocenter plasma-print-manager filelight
 Recommends:     plasma-systemmonitor
 Recommends:     kdialog
 Recommends:     xdg-desktop-portal-kde

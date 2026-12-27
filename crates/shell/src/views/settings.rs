@@ -23,6 +23,8 @@ fn page(p: Page) -> (char, &'static str) {
         #[cfg(not(windows))]
         Page::Display => (g::SCREEN, tr("Display")),
         #[cfg(not(windows))]
+        Page::Wallpaper => (g::PICTURE, tr("Wallpaper")),
+        #[cfg(not(windows))]
         Page::Sound => (g::SPEAKER, tr("Sound")),
         #[cfg(not(windows))]
         Page::Network => (g::NETWORK, tr("Network")),

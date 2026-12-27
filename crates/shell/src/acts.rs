@@ -362,9 +362,25 @@ impl App {
             }
             Act::TrayMenu(i) => self.tray_icon(i, at, tray::Click::Right),
 
-            Act::Wallpaper(p) => util::thread("set wallpaper", move || {
-                wallpaper::set(&p);
-            }),
+            Act::Wallpaper(p) => {
+                #[cfg(not(windows))]
+                {
+                    self.st.wall = p.clone();
+                    self.dirty |= topic::VIEW;
+                }
+                util::thread("set wallpaper", move || {
+                    wallpaper::set(&p);
+                })
+            }
+            #[cfg(not(windows))]
+            Act::OwnWallpaper => {
+                self.close(false);
+                util::thread("own wallpaper", || {
+                    if let Some(p) = crate::pick::file() {
+                        wallpaper::set(&p);
+                    }
+                })
+            }
             Act::ScreenDay(d) => {
                 self.st.screen_day = d.clamp(-59, 0);
                 self.dirty |= topic::VIEW | topic::SCREEN;

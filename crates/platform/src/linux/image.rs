@@ -46,7 +46,12 @@ pub(crate) fn svg(bytes: &[u8], px: u32) -> Option<Pixels> {
     let bgra = m.data().as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
     Some(Pixels { w, h, bgra })
 }
-fn jxl(bytes: &[u8]) -> Option<Pixels> {
+fn jxl(bytes: &[u8], max: u32) -> Option<Pixels> {
+    // Small ones are read several at a time, a big one is waited for.
+    let cores = if max == 0 || max > 1024 { std::thread::available_parallelism().map_or(1, |n| n.get()) } else { 1 };
+    if let Some(p) = crate::jxl::read(bytes, cores) {
+        return Some(p);
+    }
     let i = jxl_oxide::JxlImage::builder().read(Cursor::new(bytes)).ok()?;
     let frame = i.render_frame(0).ok()?;
     let mut s = frame.stream();
@@ -68,7 +73,7 @@ pub fn load(path: &str, max: u32) -> Result<Pixels> {
 }
 pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
     if bytes.starts_with(&[0xff, 0x0a]) || bytes.starts_with(b"\0\0\0\x0cJXL ") {
-        return jxl(bytes).map(|p| sized(p, max)).ok_or_else(|| Error::new("not a JPEG XL picture"));
+        return jxl(bytes, max).map(|p| sized(p, max)).ok_or_else(|| Error::new("not a JPEG XL picture"));
     }
     let head = &bytes[..bytes.len().min(1024)];
     if bytes.starts_with(&[0x1f, 0x8b]) || head.windows(4).any(|w| w == b"<svg") || head.starts_with(b"<?xml") {

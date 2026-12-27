@@ -19,11 +19,17 @@ pub fn page(uri: &str) -> Option<Page> {
         "typing" | "keyboard" | "easeofaccess-keyboard" => Page::Keyboard,
         "powersleep" | "batterysaver" | "power" => Page::Power,
         "defaultapps" => Page::Defaults,
+        "background" | "personalization-background" => Page::Wallpaper,
         "colors" | "personalization-colors" | "personalization" => Page::Look,
         "notifications" | "quiethours" => Page::Alerts,
         "taskbar" => Page::Bar,
         _ => return None,
     })
+}
+
+/// Whether a link to the settings leads anywhere on this computer.
+pub fn opens(uri: &str) -> bool {
+    page(uri).is_some() || smooth_platform::util::has_page(uri)
 }
 
 pub fn kind_name(k: Kind) -> &'static str {
@@ -114,13 +120,17 @@ fn slider(l: &mut List, title: &str, sub: &str, says: &str, d: Dial) {
     l.ui.slider(r, v, None, title, Slide::Setup(d));
 }
 fn plasma(l: &mut List, title: &str, uri: &str) {
-    l.button(title, "", tr("Open"), Act::Url(format!("ms-settings:{uri}")));
+    let uri = format!("ms-settings:{uri}");
+    if opens(&uri) {
+        l.button(title, "", tr("Open"), Act::Url(uri));
+    }
 }
 
 pub(super) fn rows(l: &mut List, p: Page) {
     match p {
         Page::Display => display(l),
         Page::Sound => sound(l),
+        Page::Wallpaper => wallpaper(l),
         Page::Network => network(l),
         Page::Mouse => mouse(l),
         Page::Keyboard => keyboard(l),
@@ -218,6 +228,31 @@ fn output(l: &mut List, o: &Output) {
     l.choose(tr("Rotation"), "", &turns.iter().enumerate().map(|(i, (n, k))| (n.to_string(), o.turn as usize == i, set(Cmd::Output(o.name.clone(), format!("rotation.{k}"))))).collect::<Vec<_>>());
 }
 
+fn wallpaper(l: &mut List) {
+    let st = l.ui.st;
+    l.button(tr("Picture"), "", tr("Choose"), Act::OwnWallpaper);
+    l.a.cut_top(8.0);
+    for row in st.wallpapers.chunks(3) {
+        let a = l.a.cut_top(122.0);
+        if l.dry {
+            continue;
+        }
+        let c = l.ui.c;
+        for (p, r) in row.iter().zip(a.columns(3, 10.0)) {
+            let r = rect(r.x, r.y, r.w, r.h - 10.0);
+            let on = *p == st.wall;
+            if on {
+                l.ui.p.fill(r, 14.0, c.accent);
+            }
+            let r = if on { r.inset(3.0, 3.0) } else { r };
+            match st.icon(&format!("wall:{p}")) {
+                Some(b) => l.ui.p.image(&b, r, 12.0, 1.0),
+                None => l.ui.p.fill(r, 12.0, c.card),
+            }
+            l.ui.spot(r, &smooth_platform::util::file_stem(p), 12.0, Act::Wallpaper(p.clone())).role = Role::Radio(on);
+        }
+    }
+}
 fn sound(l: &mut List) {
     let st = l.ui.st;
     l.section(tr("Volume"));
@@ -404,6 +439,7 @@ mod tests {
     fn links_lead_to_our_pages() {
         assert_eq!(page("ms-settings:network-wifi"), Some(Page::Network));
         assert_eq!(page("ms-settings:"), Some(Page::Display));
+        assert_eq!(page("ms-settings:personalization-background"), Some(Page::Wallpaper));
         // These stay with Plasma, also those our own pages lead to.
         for p in ["printers", "all", "sound-more", "display-arrange", "network-ethernet", "startupapps"] {
             assert_eq!(page(&format!("ms-settings:{p}")), None, "{p}");

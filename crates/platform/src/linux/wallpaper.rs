@@ -175,6 +175,20 @@ fn cache(p: &Picture, w: u32, h: u32) -> Option<PathBuf> {
     let dir = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| crate::util::home().join(".cache"));
     Some(dir.join("smooth").join(format!("wallpaper-{}.png", &key[..24])))
 }
+/// To choose by. The big ones take a second each to read, so it is kept.
+pub fn small(path: &str) -> Option<Pixels> {
+    let at = cache(&Picture::File(path.into()), 280, 0)?;
+    let at = at.with_file_name(at.file_name()?.to_string_lossy().replace("wallpaper-", "choice-"));
+    if let Ok(p) = load(&at.to_string_lossy(), 0) {
+        return Some(p);
+    }
+    let p = load(path, 280).ok()?;
+    if let Ok(b) = crate::image::png(&p) {
+        let _ = std::fs::create_dir_all(at.parent()?);
+        let _ = smooth_core::store::write_atomic(&at, &b);
+    }
+    Some(p)
+}
 /// What was kept of this picture at this size.
 pub fn kept_at(p: &Picture, w: u32, h: u32) -> Option<Pixels> {
     load(&cache(p, w, h)?.to_string_lossy(), 0).ok().filter(|i| (i.w, i.h) == (w, h))
@@ -276,6 +290,14 @@ pub fn choices(max: usize) -> Vec<String> {
         v.into_iter().for_each(&mut add);
     }
     let dark = crate::util::system_look().dark;
+    // Gnome and Fedora keep theirs here, in folders within folders.
+    let mut dirs: Vec<(PathBuf, u32)> = data_dirs().iter().map(|d| (d.join("backgrounds"), 0)).collect();
+    while let Some((d, deep)) = dirs.pop() {
+        let mut v: Vec<_> = std::fs::read_dir(d).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| !p.is_symlink()).collect();
+        v.sort();
+        dirs.extend(v.iter().filter(|p| deep < 2 && p.is_dir()).map(|p| (p.clone(), deep + 1)));
+        v.into_iter().filter(|p| p.is_file() && shown(p)).for_each(&mut add);
+    }
     for d in data_dirs() {
         let mut v: Vec<_> = std::fs::read_dir(d.join("wallpapers")).into_iter().flatten().flatten().map(|f| f.path()).collect();
         v.sort();
