@@ -554,7 +554,8 @@ pub fn body(ui: &mut Ui, w: &What) {
     for row in st.wallpapers.chunks(3) {
         for (p, r) in row.iter().zip(a.cut_top(88.0).columns(3, 8.0)) {
             let r = rect(r.x, r.y, r.w, r.h - 8.0);
-            match st.icon(&format!("wall:{p}")) {
+            // Reading one takes a second, so only those are asked for that are on show or about to be.
+            match ui.p.sees(r).then(|| st.icon(&format!("wall:{p}"))).flatten() {
                 Some(b) => ui.p.image(&b, r, 12.0, 1.0),
                 None => ui.p.fill(r, 12.0, ui.c.card),
             }

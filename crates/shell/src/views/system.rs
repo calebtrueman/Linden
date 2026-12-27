@@ -245,7 +245,8 @@ fn wallpaper(l: &mut List) {
                 l.ui.p.fill(r, 14.0, c.accent);
             }
             let r = if on { r.inset(3.0, 3.0) } else { r };
-            match st.icon(&format!("wall:{p}")) {
+            // Reading one takes a second, so only those are asked for that are on show or about to be.
+            match l.ui.p.sees(r).then(|| st.icon(&format!("wall:{p}"))).flatten() {
                 Some(b) => l.ui.p.image(&b, r, 12.0, 1.0),
                 None => l.ui.p.fill(r, 12.0, c.card),
             }
