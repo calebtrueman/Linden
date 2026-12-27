@@ -295,6 +295,13 @@ impl<'a, 'p> Ui<'a, 'p> {
         if let Some(gl) = glyph {
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
         }
+        // How much that is, at the end of the filled part or, where that is too short, behind it.
+        let (w, real) = (44.0, glyph.is_some());
+        if real && fill.w >= r.h + w {
+            self.center(&crate::views::bar::percent(v), rect(fill.right() - w - 2.0, r.y, w, r.h), 12.0, 600, self.c.on_accent);
+        } else if real && fill.right() + w <= r.right() {
+            self.center(&crate::views::bar::percent(v), rect(fill.right() + 2.0, r.y, w, r.h), 12.0, 600, self.c.dim);
+        }
         let s = self.spot(r, label, q, Act::Slide(slide));
         s.role = Role::Slider;
         s.glow = None;

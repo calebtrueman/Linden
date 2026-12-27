@@ -781,6 +781,8 @@ impl Page {
 pub struct Surface {
     pub what: What,
     key: views::Key,
+    /// The numbers it shows, for islands that do.
+    seen: Option<String>,
     /// The list under the chrome changed since anyone asked: places have new numbers.
     pub swapped: bool,
     pub glass: Glass,
@@ -788,6 +790,13 @@ pub struct Surface {
     old: Vec<(Page, Instant)>,
     /// Where it is or is heading, in units of the interface.
     pub rect: Rect,
+}
+
+fn seen(st: &State, w: &What) -> Option<String> {
+    if let What::Island(i) = w {
+        return views::bar::seen(st, *i);
+    }
+    None
 }
 
 impl Surface {
@@ -799,13 +808,25 @@ impl Surface {
         }
         glass.style(style, &cx.st.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), seen: seen(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
         Ok(s)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
         Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, r.h) * cx.scale }
+    }
+    /// Whether `dirty` has changed anything that can be seen here.
+    fn stale(&mut self, st: &State, dirty: u32) -> bool {
+        let touched = dirty & views::topics(&self.what);
+        if touched == 0 {
+            return false;
+        }
+        let now = seen(st, &self.what);
+        let same = now.is_some() && now == self.seen;
+        self.seen = now;
+        // Everything at once means new colours or sizes.
+        !same || dirty == views::topic::ALL
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
@@ -850,7 +871,7 @@ impl Surface {
             let was = std::mem::replace(&mut self.page, next);
             was.leave(out)?;
             self.old.push((was, Instant::now() + out));
-        } else if sized || other || dirty & views::topics(what) != 0 {
+        } else if sized || other || self.stale(cx.st, dirty) {
             self.page.paint(cx, &self.glass, what, r, false)?;
         }
         self.rect = r;

@@ -6,6 +6,8 @@ use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
 use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
+#[cfg(not(windows))]
+use crate::ui::g;
 use crate::update::Answer;
 use crate::views::topic;
 use crate::win::{self, Call, Ev};
@@ -185,6 +187,8 @@ pub struct App {
     pub switch_cursor: Option<(i32, i32)>,
     /// Parts of a wheel step not used yet.
     pub turned: i32,
+    /// The next look at the load of the computer was put off, because nobody is there.
+    easy: bool,
     /// When the wheel last went to another desktop.
     #[cfg(not(windows))]
     pub flipped: Option<Instant>,
@@ -323,6 +327,7 @@ impl App {
             switch_cursor: None,
             key_used: false,
             turned: 0,
+            easy: false,
             #[cfg(not(windows))]
             flipped: None,
             #[cfg(not(windows))]
@@ -511,6 +516,12 @@ impl App {
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
         let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
+        // Nobody has touched anything for a minute, so nobody is watching the numbers either.
+        let away = cfg!(not(windows)) && util::idle_seconds() > 0;
+        if self.easy && !away {
+            self.easy = false;
+            self.cancel(Tick::Stats);
+        }
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -519,10 +530,13 @@ impl App {
                     250
                 } else if widget.is_some() {
                     1000
+                } else if away {
+                    20_000
                 } else {
                     2000
                 },
             );
+            self.easy = away;
         } else if !stats {
             self.cancel(Tick::Stats);
         }
@@ -1124,6 +1138,18 @@ impl App {
             #[cfg(not(windows))]
             Msg::Host(e) => match e {
                 os::host::Event::Say(what, how) => self.word(&what, &how),
+                os::host::Event::Level(what, v) => {
+                    use os::host::Level;
+                    // Whoever has the slider in front of them sees it there.
+                    if !(what == Level::Screen && matches!(self.grab, crate::input::Grab::Slide(Slide::Brightness(_), ..))) {
+                        self.volume_shown();
+                        self.st.level = Some(match what {
+                            Level::Screen => (g::SUN, tr("Brightness"), v),
+                            Level::Keyboard => (g::KEYBOARD, tr("Keyboard light"), v),
+                            Level::Microphone => (g::MIC, tr("Microphone"), v),
+                        });
+                    }
+                }
                 os::host::Event::Start => self.message(Msg::Key(keys::Key::Win)),
                 os::host::Event::Leave(l) => {
                     use os::host::Leave;

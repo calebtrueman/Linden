@@ -22,12 +22,21 @@ pub fn shell() -> bool {
 pub enum Event {
     /// Something to say in a word: what it is about, and how it is now.
     Say(String, String),
+    /// How much of something there is now, 0–1.
+    Level(Level, f32),
     /// Open Start, or close it.
     Start,
     /// Show the desktop, or the windows again.
     Desktop,
     /// Ask whether to leave, and how.
     Leave(Leave),
+}
+/// What has a key to make it more or less, besides the volume.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Level {
+    Screen,
+    Keyboard,
+    Microphone,
 }
 /// What a program or the power button wants asked.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,6 +91,11 @@ impl Osd {
             self.say(what, format!("{n} %"));
         }
     }
+    fn level(&self, what: Level, n: i32) {
+        if n >= 0 {
+            self.0.lock().unwrap()(Event::Level(what, (n as f32 / 100.0).min(1.0)));
+        }
+    }
     fn switch(&self, what: &str, on: bool) {
         self.say(what, tr(if on { "On" } else { "Off" }).into());
     }
@@ -91,19 +105,19 @@ impl Osd {
 impl Osd {
     #[zbus(name = "brightnessChanged")]
     fn brightness(&self, n: i32) {
-        self.percent(tr("Brightness"), n);
+        self.level(Level::Screen, n);
     }
     #[zbus(name = "screenBrightnessChanged")]
     fn screen(&self, n: i32, _id: String, _label: String, _priority: i32, _at: (i32, i32, i32, i32)) {
-        self.percent(tr("Brightness"), n);
+        self.level(Level::Screen, n);
     }
     #[zbus(name = "keyboardBrightnessChanged")]
     fn keys(&self, n: i32) {
-        self.percent(tr("Keyboard light"), n);
+        self.level(Level::Keyboard, n);
     }
     #[zbus(name = "microphoneVolumeChanged")]
     fn microphone(&self, n: i32) {
-        self.percent(tr("Microphone"), n);
+        self.level(Level::Microphone, n);
     }
     #[zbus(name = "mediaPlayerVolumeChanged")]
     fn player(&self, n: i32, name: String, _icon: String) {

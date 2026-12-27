@@ -711,7 +711,12 @@ impl Dispatch<output_order::KdeOutputOrderV1, ()> for St {
 }
 impl Dispatch<idled::ExtIdleNotificationV1, ()> for St {
     fn event(_: &mut St, _: &idled::ExtIdleNotificationV1, e: idled::Event, _: &(), _: &Connection, _: &QueueHandle<St>) {
-        world().idle = matches!(e, idled::Event::Idled).then(Instant::now);
+        let idle = matches!(e, idled::Event::Idled);
+        world().idle = idle.then(Instant::now);
+        if !idle {
+            // Whoever took it easy in the meantime has a look right away.
+            tell(Change::List);
+        }
     }
 }
 impl Dispatch<desktops::OrgKdePlasmaVirtualDesktopManagement, ()> for St {

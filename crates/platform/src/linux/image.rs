@@ -8,14 +8,18 @@ fn bad(e: impl std::fmt::Display) -> Error {
     Error::new(e.to_string())
 }
 /// Straight RGBA to premultiplied BGRA.
-pub(crate) fn from_rgba(w: u32, h: u32, rgba: &[u8]) -> Pixels {
-    let mut bgra = Vec::with_capacity(rgba.len());
-    for p in rgba.as_chunks::<4>().0 {
-        let a = p[3] as u32;
-        let m = |v: u8| ((v as u32 * a + 127) / 255) as u8;
-        bgra.extend_from_slice(&[m(p[2]), m(p[1]), m(p[0]), p[3]]);
+pub(crate) fn from_rgba(w: u32, h: u32, mut px: Vec<u8>) -> Pixels {
+    // In place: a photo takes tens of megabytes.
+    for p in px.as_chunks_mut::<4>().0 {
+        *p = match p[3] {
+            255 => [p[2], p[1], p[0], 255],
+            a => {
+                let m = |v: u8| ((v as u32 * a as u32 + 127) / 255) as u8;
+                [m(p[2]), m(p[1]), m(p[0]), a]
+            }
+        };
     }
-    Pixels { w, h, bgra }
+    Pixels { w, h, bgra: px }
 }
 fn fit(w: u32, h: u32, max: u32) -> (u32, u32) {
     if max == 0 || w.max(h) <= max {
@@ -64,7 +68,7 @@ fn jxl(bytes: &[u8], max: u32) -> Option<Pixels> {
         1 => v.iter().flat_map(|p| [*p, *p, *p, 255]).collect(),
         _ => return None,
     };
-    Some(from_rgba(w, h, &rgba))
+    Some(from_rgba(w, h, rgba))
 }
 
 /// Decode a picture file, scaled down so that its longer side is at most `max` (0: as it is).
@@ -86,7 +90,7 @@ pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
     let mut i = image::DynamicImage::from_decoder(d).map_err(bad)?;
     i.apply_orientation(turn);
     let i = i.into_rgba8();
-    Ok(sized(from_rgba(i.width(), i.height(), i.as_raw()), max))
+    Ok(sized(from_rgba(i.width(), i.height(), i.into_raw()), max))
 }
 /// As a PNG file has it.
 pub(crate) fn png(p: &Pixels) -> Result<Vec<u8>> {

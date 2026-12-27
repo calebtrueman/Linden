@@ -515,6 +515,8 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    /// What the bar in the pill stands for while it is there, if not the volume: its sign, what it is called and how much.
+    pub level: Option<(char, &'static str, f32)>,
     pub tray: Vec<os::tray::Icon>,
     /// The menu of one of them, as it was when it was opened.
     #[cfg(not(windows))]
@@ -615,6 +617,7 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            level: None,
             tray: vec![],
             #[cfg(not(windows))]
             tray_menu: Default::default(),

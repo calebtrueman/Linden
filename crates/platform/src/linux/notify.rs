@@ -169,7 +169,7 @@ fn raw(v: &Value) -> Option<Pixels> {
             rgba.extend_from_slice(&[p[0], p[1], p[2], *p.get(3).unwrap_or(&255)]);
         }
     }
-    Some(crate::image::from_rgba(w as u32, h as u32, &rgba))
+    Some(crate::image::from_rgba(w as u32, h as u32, rgba))
 }
 
 const SERVER: &str = "org.freedesktop.Notifications";

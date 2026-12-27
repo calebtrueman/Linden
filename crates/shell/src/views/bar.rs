@@ -85,6 +85,16 @@ pub fn draw(ui: &mut Ui, i: Island) {
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
 }
 
+/// What of the numbers can be seen on an island that shows how busy the computer is. As long as that stays the same, there
+/// is nothing to paint. `None`: it shows something else.
+pub fn seen(st: &State, i: Island) -> Option<String> {
+    match i {
+        // The line is a few pixels high. It has moved once it is on another one.
+        Island::Cpu => Some(st.cpu.iter().rev().take(30).fold(detail(st, i), |s, v| s + &format!(" {:.0}", v * 24.0))),
+        Island::Memory | Island::Disk | Island::Network => Some(detail(st, i)),
+        _ => None,
+    }
+}
 /// What an island says, in words.
 fn detail(st: &State, i: Island) -> String {
     let s = &st.stats;
@@ -102,6 +112,7 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Pill if matches!(st.pill(), Pill::Volume) => st.level.map_or(String::new(), |(_, what, v)| format!("{what}: {}", percent(v))),
         Island::Pill if news(st) > 0 => format!("{}: {}", tr("Notifications"), news(st)),
         _ => String::new(),
     }
@@ -724,9 +735,9 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(18.0);
         }
         Pill::Volume => {
-            let v = if st.sound.muted { 0.0 } else { st.sound.volume };
+            let (glyph, _, v) = st.level.unwrap_or((volume_glyph(st), "", if st.sound.muted { 0.0 } else { st.sound.volume }));
             f.gap(16.0);
-            f.icon(volume_glyph(st), 16.0, c.text);
+            f.icon(glyph, 16.0, c.text);
             f.gap(12.0);
             f.add(130.0, |ui, r| {
                 let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);

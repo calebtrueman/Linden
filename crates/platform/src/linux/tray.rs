@@ -183,7 +183,7 @@ fn pixmap(v: &Value) -> Option<Pixels> {
         return None;
     }
     let rgba: Vec<u8> = b[..(w * h * 4) as usize].as_chunks::<4>().0.iter().flat_map(|p| [p[1], p[2], p[3], p[0]]).collect();
-    Some(crate::image::from_rgba(w, h, &rgba))
+    Some(crate::image::from_rgba(w, h, rgba))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

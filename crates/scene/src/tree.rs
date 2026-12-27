@@ -26,12 +26,23 @@ pub fn mark() {
 pub(crate) struct Clock {
     pub now: Instant,
     next: Cell<Option<Instant>>,
+    /// Which picture this is for, or 0 when things may still change while it is used. Within one picture nothing does.
+    picture: u64,
+    /// Something that was asked for since this was last cleared is moving, or will.
+    moving: Cell<bool>,
 }
 impl Clock {
     pub fn at(now: Instant) -> Clock {
-        Clock { now, next: Cell::new(None) }
+        Clock { now, next: Cell::new(None), picture: 0, moving: Cell::new(false) }
+    }
+    /// For going through the whole tree once: numbers that others are made of are worked out only the first time.
+    pub fn picture(now: Instant) -> Clock {
+        thread_local!(static COUNT: Cell<u64> = const { Cell::new(0) });
+        COUNT.set(COUNT.get() + 1);
+        Clock { picture: COUNT.get(), ..Clock::at(now) }
     }
     fn wake(&self, t: Instant) {
+        self.moving.set(true);
         let t = t.max(self.now);
         self.next.set(Some(self.next.get().map_or(t, |n| n.min(t))));
     }
@@ -217,6 +228,15 @@ struct Chan {
     name: String,
     base: f32,
     run: Option<Run>,
+    known: Cell<Known>,
+}
+/// What a number was when it was last worked out.
+#[derive(Clone, Copy, Default)]
+struct Known {
+    picture: u64,
+    value: f32,
+    /// Nothing it is made of moves by itself, so it stays as long as nobody changes the tree: `CHANGES` back then, plus one.
+    settled: u64,
 }
 
 #[derive(Default)]
@@ -283,7 +303,7 @@ pub struct Node {
 fn chans(names: &[&str]) -> Vec<Chan> {
     // A visual starts at its own size, and to be seen.
     let base = |n: &str| if n.starts_with("Scale") || n == "Opacity" { 1.0 } else { 0.0 };
-    names.iter().map(|n| Chan { name: n.to_string(), base: base(n), run: None }).collect()
+    names.iter().map(|n| Chan { name: n.to_string(), base: base(n), run: None, known: Cell::default() }).collect()
 }
 
 impl Node {
@@ -319,7 +339,25 @@ impl Node {
         let c = self.chans.borrow();
         match &c[i].run {
             None => c[i].base,
-            Some(r) => r.value(self, clock),
+            Some(r) => {
+                if clock.picture == 0 {
+                    return r.value(self, clock);
+                }
+                let (k, tree) = (c[i].known.get(), changes() + 1);
+                if k.settled == tree {
+                    return k.value;
+                }
+                if k.picture == clock.picture {
+                    clock.moving.set(true);
+                    return k.value;
+                }
+                let before = clock.moving.replace(false);
+                let value = r.value(self, clock);
+                let moving = clock.moving.get();
+                clock.moving.set(before || moving);
+                c[i].known.set(Known { picture: clock.picture, value, settled: if moving { 0 } else { tree } });
+                value
+            }
         }
     }
     fn set(&self, i: usize, v: f32) {
@@ -768,7 +806,7 @@ impl CompositionPropertySet {
         let n = self.node();
         match n.find(name.as_str()) {
             Some(i) => n.set(i, v),
-            None => n.chans.borrow_mut().push(Chan { name: name.to_string(), base: v, run: None }),
+            None => n.chans.borrow_mut().push(Chan { name: name.to_string(), base: v, run: None, known: Cell::default() }),
         }
         Ok(())
     }
@@ -1010,6 +1048,38 @@ mod tests {
         assert_eq!(later(&v, at::OPACITY, 50).0, 0.2);
         assert!((later(&v, at::OPACITY, 250).0 - 0.5).abs() < 0.05);
         assert_eq!(later(&v, at::OPACITY, 400), (0.8, None));
+    }
+    #[test]
+    fn a_new_picture_forgets_the_numbers_of_the_last_one() {
+        let c = Compositor::new().unwrap();
+        let v = c.CreateSpriteVisual().unwrap();
+        let a = c.CreateScalarKeyFrameAnimation().unwrap();
+        a.InsertKeyFrame(0.0, 0.0).unwrap();
+        a.InsertKeyFrame(1.0, 1.0).unwrap();
+        a.SetDuration(span(10_000)).unwrap();
+        v.StartAnimation(h!("Opacity"), &a).unwrap();
+        let now = Instant::now();
+        let at = |s: u64| {
+            let clock = Clock::picture(now + Duration::from_secs(s));
+            let first = v.node().get(at::OPACITY, &clock);
+            assert_eq!(first, v.node().get(at::OPACITY, &clock));
+            first
+        };
+        assert!(at(2) < at(4) && at(4) < at(8));
+        // What was set by hand counts at once.
+        v.SetOpacity(0.25).unwrap();
+        assert_eq!(at(9), 0.25);
+        // A formula over something at rest is kept, but not when that changes or begins to move.
+        let e = c.CreateExpressionAnimationWithExpression(h!("v.Opacity * 2")).unwrap();
+        e.SetReferenceParameter(h!("v"), &v).unwrap();
+        let w = c.CreateSpriteVisual().unwrap();
+        w.StartAnimation(h!("Opacity"), &e).unwrap();
+        let twice = |s: u64| w.node().get(at::OPACITY, &Clock::picture(now + Duration::from_secs(s)));
+        assert_eq!((twice(9), twice(10)), (0.5, 0.5));
+        v.SetOpacity(0.5).unwrap();
+        assert_eq!(twice(11), 1.0);
+        v.StartAnimation(h!("Opacity"), &a).unwrap();
+        assert!(twice(2) < twice(4) && twice(4) < twice(8));
     }
     #[test]
     fn a_visual_hangs_in_one_place() {

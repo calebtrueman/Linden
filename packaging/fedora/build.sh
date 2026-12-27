@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-cargo build --release --locked -p smooth-shell
+# Fast rather than small: the size is only a matter for the download on Windows.
+CARGO_PROFILE_RELEASE_OPT_LEVEL=3 cargo build --release --locked -p smooth-shell
 cmake -S packaging/fedora/frame -B target/frame -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr >/dev/null
 cmake --build target/frame
 rm -rf target/screens

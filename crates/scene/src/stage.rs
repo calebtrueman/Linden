@@ -571,7 +571,7 @@ impl Stage {
     /// See what is to be painted on a window of this size.
     pub fn compose(&self, now: Instant, w: i32, h: i32) -> Frame {
         self.seen.set(crate::changes());
-        let clock = Clock::at(now);
+        let clock = Clock::picture(now);
         let screen = IRect::new(0, 0, w, h);
         let mut walk = Walk { stage: self, clock: &clock, screen, items: vec![], blur: vec![] };
         if let Some(r) = &*self.root.borrow() {

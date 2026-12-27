@@ -165,8 +165,24 @@ pub fn whole(p: &Picture) -> Option<Arc<Pixels>> {
     crate::util::thread("wallpaper", || {
         std::thread::sleep(std::time::Duration::from_secs(4));
         LAST.lock().unwrap().take();
+        MIDDLE.lock().unwrap().take();
         crate::util::give_back();
     });
+    Some(i)
+}
+const MIDDLING: u32 = 1280;
+static MIDDLE: Mutex<Option<(String, When, Arc<Pixels>)>> = Mutex::new(None);
+/// The same, small enough for glass and colours. All of them ask at the same moment, and only the first has to go through the whole.
+fn middling(p: &Picture) -> Option<Arc<Pixels>> {
+    let Picture::File(f) = p else { return None };
+    let mut last = MIDDLE.lock().unwrap();
+    if let Some(l) = last.as_ref().filter(|l| l.0 == *f && l.1 == when(f)) {
+        return Some(l.2.clone());
+    }
+    let i = whole(p)?;
+    let w = i.w.min(MIDDLING);
+    let i = Arc::new(i.shrink(w, w * i.h / i.w.max(1)));
+    *last = Some((f.clone(), when(f), i.clone()));
     Some(i)
 }
 fn cache(p: &Picture, w: u32, h: u32) -> Option<PathBuf> {
@@ -252,7 +268,7 @@ fn read(p: &Picture, w: u32, h: u32) -> Pixels {
     match p {
         Picture::Colour(r, g, b) => plain(*r, *g, *b),
         // The desktop needs all of it at the same moment.
-        Picture::File(_) if crate::host::shell() => whole(p).map_or_else(|| plain(20, 22, 30), |i| crop(&i.shrink(i.w.min(w * 4), i.h.min(w * 4 * i.h / i.w.max(1))), w, h)),
+        Picture::File(_) if crate::host::shell() => middling(p).map_or_else(|| plain(20, 22, 30), |i| crop(&i, w, h)),
         Picture::File(f) => {
             // Reading a big one takes a moment, and every screen asks for the same.
             static LAST: Mutex<Option<(String, std::time::SystemTime, Pixels)>> = Mutex::new(None);

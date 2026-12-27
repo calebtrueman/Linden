@@ -3,7 +3,7 @@ use crate::image::Pixels;
 use crate::util::{data_dirs, home, kde};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entry {
@@ -264,6 +264,29 @@ struct Folder {
     scale: u32,
     min: u32,
     max: u32,
+    /// What is in it, as numbers made of the names, in order. Read when it is first needed.
+    names: OnceLock<Vec<u32>>,
+}
+impl Folder {
+    /// `false`: there is certainly no picture of that name. A theme has hundreds of folders, and asking the disk about
+    /// each of them, for each kind of file, takes far longer than reading the picture.
+    fn may_have(&self, name: &str) -> bool {
+        let names = self.names.get_or_init(|| {
+            let files = std::fs::read_dir(&self.path).into_iter().flatten().flatten().map(|f| f.file_name());
+            let mut v: Vec<u32> = files.filter_map(|f| Some(number(f.to_str()?.rsplit_once('.')?.0))).collect();
+            v.sort_unstable();
+            v.dedup();
+            v.shrink_to_fit();
+            v
+        });
+        names.binary_search(&number(name)).is_ok()
+    }
+}
+fn number(name: &str) -> u32 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    name.hash(&mut h);
+    h.finish() as u32
 }
 struct Theme {
     folders: Vec<Folder>,
@@ -312,7 +335,7 @@ fn themes() -> Vec<Theme> {
                 // screen they have the size of the big ones, but still look like small ones.
                 let small = n("Scale").unwrap_or(1) > 1 && ["mimetypes", "places"].iter().any(|k| d.contains(k));
                 if path.is_dir() && !small {
-                    folders.push(Folder { path, size, scale: n("Scale").unwrap_or(1), min, max });
+                    folders.push(Folder { path, size, scale: n("Scale").unwrap_or(1), min, max, names: OnceLock::new() });
                 }
             }
         }
@@ -358,7 +381,10 @@ pub fn icon_file(name: &str, px: u32, extra: Option<&str>) -> Option<PathBuf> {
         }
     }
     let mut t = THEME.lock().unwrap();
-    for t in t.get_or_insert_with(themes) {
+    let all = t.get_or_insert_with(themes);
+    // An icon that came later is not in the lists, so whatever is not found is looked for once more in earnest.
+    let known = all.iter().any(|t| t.folders.iter().any(|f| f.may_have(name)));
+    for t in all {
         // As big as wanted, else the next bigger one, else the biggest.
         let mut best: Option<((bool, u32), PathBuf)> = None;
         for f in &t.folders {
@@ -371,6 +397,9 @@ pub fn icon_file(name: &str, px: u32, extra: Option<&str>) -> Option<PathBuf> {
                 (true, px - size)
             };
             if best.as_ref().is_some_and(|b| b.0 <= off) {
+                continue;
+            }
+            if known && !f.may_have(name) {
                 continue;
             }
             if let Some(p) = find(&f.path) {

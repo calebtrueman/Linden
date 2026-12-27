@@ -125,7 +125,7 @@ unsafe fn decode(l: &Lib, dec: Dec, bytes: &[u8]) -> Option<Pixels> {
                     }
                 }
                 // The first picture of those that move is enough.
-                FULL_IMAGE => return Some(from_rgba(w, h, &v)),
+                FULL_IMAGE => return Some(from_rgba(w, h, v)),
                 _ => return None,
             }
         }

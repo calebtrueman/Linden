@@ -325,11 +325,47 @@ impl Bitmap {
 
 /// A picture as large as it has to be to cover `to`, without what sticks out.
 pub fn cover(bgra: &[u8], (w, h): (u32, u32), to: (u32, u32)) -> Vec<u32> {
+    // A photo has many times the pixels of the screen. Halving it first costs little and cannot be seen.
+    if w >= to.0 * 2 && h >= to.1 * 2 && to.0 > 0 && to.1 > 0 {
+        return cover(&halve(bgra, w as usize), (w / 2, h / 2), to);
+    }
     let k = (to.0 as f32 / w as f32).max(to.1 as f32 / h as f32);
     let (cw, ch) = (((w as f32 * k).round() as u32).max(to.0), ((h as f32 * k).round() as u32).max(to.1));
     let all = if (cw, ch) == (w, h) { bgra.as_chunks().0.iter().map(|c| u32::from_le_bytes(*c)).collect() } else { resize(bgra, w, h, cw, ch) };
     let (x, y) = (((cw - to.0) / 2) as usize, ((ch - to.1) / 2) as usize);
     all.chunks(cw as usize).skip(y).take(to.1 as usize).flat_map(|r| &r[x..x + to.0 as usize]).copied().collect()
+}
+
+/// Every four pixels become one.
+fn halve(d: &[u8], w: usize) -> Vec<u8> {
+    let (to, line) = (w / 2 * 4, w * 4);
+    let rows = d.len() / line / 2;
+    let mut out = vec![0; to * rows];
+    in_bands(&mut out, to, |first, band| {
+        for (y, out) in band.chunks_exact_mut(to).enumerate() {
+            let (a, b) = d[(first + y) * 2 * line..][..2 * line].split_at(line);
+            for ((o, a), b) in out.as_chunks_mut::<4>().0.iter_mut().zip(a.as_chunks::<8>().0).zip(b.as_chunks::<8>().0) {
+                for i in 0..4 {
+                    o[i] = ((a[i] as u16 + a[i + 4] as u16 + b[i] as u16 + b[i + 4] as u16 + 2) / 4) as u8;
+                }
+            }
+        }
+    });
+    out
+}
+/// Fill lines of `line` values, on several cores when there are many. `f` gets the number of its first line.
+fn in_bands<T: Send>(out: &mut [T], line: usize, f: impl Fn(usize, &mut [T]) + Sync) {
+    let cores = if out.len() < 1 << 20 { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get().min(4)) };
+    let rows = (out.len() / line.max(1)).div_ceil(cores).max(1);
+    if cores == 1 {
+        return f(0, out);
+    }
+    std::thread::scope(|s| {
+        for (i, band) in out.chunks_mut(rows * line).enumerate() {
+            let f = &f;
+            s.spawn(move || f(i * rows, band));
+        }
+    });
 }
 
 /// How much of which pixels goes into each of `to` pixels.
@@ -359,28 +395,33 @@ fn resize(d: &[u8], w: u32, h: u32, nw: u32, nh: u32) -> Vec<u32> {
         return vec![0; (nw * nh) as usize];
     }
     let (across, down) = (weights(w, nw), weights(h, nh));
-    let mut mid = vec![[0f32; 4]; (nw * h) as usize];
-    for (row, out) in d.chunks_exact(w as usize * 4).zip(mid.chunks_exact_mut(nw as usize)) {
-        for ((from, ws), o) in across.iter().zip(out) {
-            for (p, k) in row[from * 4..].as_chunks::<4>().0.iter().zip(ws) {
-                (0..4).for_each(|i| o[i] += p[i] as f32 * k);
+    let (w, n) = (w as usize, nw as usize);
+    let mut mid = vec![[0f32; 4]; n * h as usize];
+    in_bands(&mut mid, n, |first, band| {
+        for (row, out) in d[first * w * 4..].chunks_exact(w * 4).zip(band.chunks_exact_mut(n)) {
+            for ((from, ws), o) in across.iter().zip(out) {
+                for (p, k) in row[from * 4..].as_chunks::<4>().0.iter().zip(ws) {
+                    (0..4).for_each(|i| o[i] += p[i] as f32 * k);
+                }
             }
         }
-    }
-    let mut out = Vec::with_capacity((nw * nh) as usize);
-    let mut sum = vec![[0f32; 4]; nw as usize];
-    for (from, ws) in &down {
-        sum.fill([0.0; 4]);
-        for (j, k) in ws.iter().enumerate() {
-            let row = &mid[(from + j) * nw as usize..][..nw as usize];
-            sum.iter_mut().zip(row).for_each(|(s, p)| (0..4).for_each(|i| s[i] += p[i] * k));
+    });
+    let mut out = vec![0; n * nh as usize];
+    in_bands(&mut out, n, |first, band| {
+        let mut sum = vec![[0f32; 4]; n];
+        for ((from, ws), out) in down[first..].iter().zip(band.chunks_exact_mut(n)) {
+            sum.fill([0.0; 4]);
+            for (j, k) in ws.iter().enumerate() {
+                let row = &mid[(from + j) * n..][..n];
+                sum.iter_mut().zip(row).for_each(|(s, p)| (0..4).for_each(|i| s[i] += p[i] * k));
+            }
+            for (o, s) in out.iter_mut().zip(&sum) {
+                let a = s[3].clamp(0.0, 255.0);
+                let q = |v: f32| (v.clamp(0.0, a) + 0.5) as u32;
+                *o = q(s[3]) << 24 | q(s[2]) << 16 | q(s[1]) << 8 | q(s[0]);
+            }
         }
-        out.extend(sum.iter().map(|s| {
-            let a = s[3].clamp(0.0, 255.0);
-            let q = |v: f32| (v.clamp(0.0, a) + 0.5) as u32;
-            q(s[3]) << 24 | q(s[2]) << 16 | q(s[1]) << 8 | q(s[0])
-        }));
-    }
+    });
     out
 }
 
@@ -820,6 +861,14 @@ mod tests {
         let t = TextStyle { size: 40.0, weight: 400, align: Align::Center, color: Color::WHITE, wrap: false };
         let sun = draw(64, 64, |p| p.text("☀️", rect(0.0, 0.0, 64.0, 64.0), t))[32 * 64 + 32];
         assert!(sun >> 16 & 255 > 200 && sun & 255 < 140, "{sun:x}");
+    }
+    #[test]
+    fn big_pictures_are_halved_first() {
+        let d: Vec<u8> = (0..16u8).flat_map(|i| [i * 10, 0, 0, 255]).collect();
+        assert_eq!(halve(&d, 4), [25, 0, 0, 255, 45, 0, 0, 255, 105, 0, 0, 255, 125, 0, 0, 255]);
+        // One colour stays that colour, whatever the way there and on however many cores.
+        let one = cover(&[9, 8, 7, 255].repeat(2501 * 1801), (2501, 1801), (1100, 1000));
+        assert!(one.len() == 1_100_000 && one.iter().all(|p| *p == 0xff07_0809));
     }
     #[test]
     fn a_line_gets_smaller_before_it_is_cut() {
