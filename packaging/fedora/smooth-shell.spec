@@ -43,7 +43,7 @@ install -Dm644 %{smooth_source}/packaging/fedora/smooth-tidy.desktop -t %{buildr
 install -Dm755 %{smooth_source}/packaging/fedora/smooth-session -t %{buildroot}/usr/libexec
 install -Dm644 %{smooth_source}/packaging/fedora/smooth-fallback.service -t %{buildroot}/usr/lib/systemd/user
 install -Dm644 %{smooth_source}/packaging/fedora/smooth.desktop -t %{buildroot}/usr/share/wayland-sessions
-install -Dm644 %{smooth_source}/packaging/fedora/xdg/kded6rc -t %{buildroot}/usr/share/smooth/xdg
+install -Dm644 %{smooth_source}/packaging/fedora/xdg/kded5rc -t %{buildroot}/usr/share/smooth/xdg
 install -Dm644 %{smooth_source}/LICENSE -t %{buildroot}/usr/share/licenses/smooth-shell
 install -Dm644 %{smooth_source}/README.md -t %{buildroot}/usr/share/doc/smooth-shell
 install -d %{buildroot}/usr/share/metainfo

@@ -1,0 +1,11 @@
+# Read in the session of Smooth only. The services of Plasma, also those of version 6, look for a file of this name.
+# No Welcome Center, neither at the first login nor after an update.
+[Module-kded_plasma_welcome]
+autoload=false
+
+# No windows that ask for donations or for an addition to the browser.
+[Module-donationmessage]
+autoload=false
+
+[Module-browserintegrationreminder]
+autoload=false

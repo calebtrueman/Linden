@@ -32,7 +32,8 @@ After installing the package there is a second session on the login screen: choo
 - the **messages in the middle of the screen**: brightness, keyboard layout, touchpad and so on appear in the pill.
 - the **clipboard** keeps what you copied after the program it came from has ended.
 
-Plasma's *Welcome Center* does not open in this session, neither at the first login nor after an update.
+Plasma's *Welcome Center* does not open in this session, neither at the first login nor after an update. Nor do its requests for
+donations and for its addition to the browser.
 
 KWin, the settings, the lock screen and the other services of Plasma stay what they were. Your panels and widgets are not touched
 either; they are there again when you choose *Plasma* the next time.
