@@ -61,8 +61,42 @@ struct Fonts {
     glyphs: ct::SwashCache,
     /// By font, number and size: what `glyphs` cannot draw.
     emoji: HashMap<(ct::fontdb::ID, u16, u32), Option<ct::SwashImage>>,
-    drawn: usize,
+    laid: HashMap<Wish, Rc<Laid>>,
 }
+
+/// A text as it was asked for: the size, how many pixels a unit has, the room as bits, the weight, and whether it is
+/// broken into lines.
+type Wish = (String, [u32; 4], u16, bool);
+/// Where the letters of a text go. Finding that out takes far longer than drawing them, and most of what is drawn was
+/// there before.
+struct Laid {
+    h: f32,
+    lines: Vec<Line>,
+}
+struct Line {
+    w: f32,
+    /// How far down its letters stand.
+    y: f32,
+    /// The space it begins with, which is not to be seen.
+    gap: f32,
+    glyphs: Vec<ct::LayoutGlyph>,
+}
+impl Laid {
+    fn new(b: &ct::Buffer) -> Laid {
+        let mut line = None;
+        let one = |run: ct::LayoutRun| {
+            // The space at which a line was broken belongs to neither half.
+            let broken = line.replace(run.line_i) == Some(run.line_i) && !run.rtl;
+            let gap = run.glyphs.iter().find(|g| !run.text[g.start..g.end].trim().is_empty()).map_or(0.0, |g| if broken { g.x } else { 0.0 });
+            Line { w: run.line_w, y: run.line_y, gap, glyphs: run.glyphs.to_vec() }
+        };
+        Laid { h: extent(b).1, lines: b.layout_runs().map(one).collect() }
+    }
+}
+/// So many texts are kept, and so many pictures of letters, which are a few hundred bytes each. A panel shows some 60
+/// texts with 200 different letters.
+const TEXTS: usize = 600;
+const LETTERS: usize = 2500;
 
 /// The size of a line of text, by its text, size and weight.
 type Widths = HashMap<(String, u32, u16), (f32, f32)>;
@@ -70,17 +104,30 @@ type Widths = HashMap<(String, u32, u16), (f32, f32)>;
 /// How high a line is, in sizes of its letters.
 const LINE: f32 = 1.34;
 
+/// The fonts of the system. To look into all of them takes a while, so it is done once, for the bar and the desktop.
+fn all_fonts() -> ct::fontdb::Database {
+    static ALL: Mutex<Option<ct::fontdb::Database>> = Mutex::new(None);
+    let load = || {
+        let mut db = ct::fontdb::Database::new();
+        db.load_system_fonts();
+        db.load_font_data(SERIF.to_vec());
+        db
+    };
+    ALL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(load).clone()
+}
+/// Begin with that while something else is going on.
+pub fn warm() {
+    let _ = std::thread::Builder::new().name("fonts".into()).spawn(|| drop(all_fonts()));
+}
 fn system(locale: &str) -> ct::FontSystem {
-    let mut db = ct::fontdb::Database::new();
-    db.load_system_fonts();
-    db.load_font_data(SERIF.to_vec());
+    let db = all_fonts();
     ct::FontSystem::new_with_locale_and_db(if locale.is_empty() { "en-US".into() } else { locale.into() }, db)
 }
 
 impl Shared {
     pub(crate) fn new() -> Self {
         let s = Self {
-            fonts: RefCell::new(Fonts { system: system(""), glyphs: ct::SwashCache::new(), emoji: HashMap::new(), drawn: 0 }),
+            fonts: RefCell::new(Fonts { system: system(""), glyphs: ct::SwashCache::new(), emoji: HashMap::new(), laid: HashMap::new() }),
             family: Default::default(),
             serif: Default::default(),
             locale: Default::default(),
@@ -97,6 +144,7 @@ impl Shared {
         *self.family.borrow_mut() = known.unwrap_or("sans-serif").into();
         self.serif.set(name.is_empty() || known != Some(name));
         self.widths.borrow_mut().clear();
+        self.fonts.borrow_mut().laid.clear();
     }
     /// Texts that were drawn since the last call and had to be cut. Nothing is collected before the first one.
     pub fn cut(&self) -> Vec<String> {
@@ -110,6 +158,7 @@ impl Shared {
             let old = std::mem::replace(&mut f.system, ct::FontSystem::new_with_locale_and_db("en".into(), Default::default()));
             // Reading all fonts again takes longer than handing them over.
             f.system = ct::FontSystem::new_with_locale_and_db(tag.into(), old.into_locale_and_db().1);
+            f.laid.clear();
             self.widths.borrow_mut().clear();
         }
     }
@@ -117,11 +166,25 @@ impl Shared {
         self.fonts.borrow().system.db().faces().any(|f| f.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
     }
     pub(crate) fn trim(&self) {
-        let mut f = self.fonts.borrow_mut();
-        f.glyphs = ct::SwashCache::new();
-        f.emoji.clear();
-        f.drawn = 0;
-        self.widths.borrow_mut().clear();
+        // Letters and texts stay: they are small, and the next panel is there at once.
+        self.fonts.borrow_mut().emoji.clear();
+    }
+    /// A text, laid out for `size` pixels with `k` of them to a unit. What does not fit on its line ends with an ellipsis.
+    fn laid(&self, f: &mut Fonts, text: &str, (size, k): (f32, f32), weight: u16, wrap: bool, room: (f32, f32)) -> Rc<Laid> {
+        let wish = (text.to_string(), [size, k, room.0, room.1].map(f32::to_bits), weight, wrap);
+        if let Some(l) = f.laid.get(&wish) {
+            return l.clone();
+        }
+        let mut b = self.layout(&mut f.system, text, size, k, weight, wrap, wrap.then_some(room));
+        if !wrap && extent(&b).0 > room.0 + 0.5 {
+            b = self.layout(&mut f.system, text, size, k, weight, false, Some((room.0, size * LINE)));
+        }
+        let l = Rc::new(Laid::new(&b));
+        if f.laid.len() >= TEXTS {
+            f.laid.clear();
+        }
+        f.laid.insert(wish, l.clone());
+        l
     }
     /// Figures that change stay in the other face, where all are of equal width. So does what the serif could only write in part.
     fn is_heading(&self, text: &str, size: f32, weight: u16) -> bool {
@@ -529,37 +592,26 @@ impl<'a> Painter<'a> {
         let k = self.scale;
         let (room, size) = ((a.w * k, a.h * k), t.size * k);
         let mut fonts = sh.fonts.borrow_mut();
-        let mut b = sh.layout(&mut fonts.system, s, size, k, t.weight, t.wrap, t.wrap.then_some(room));
-        let (mut w, mut h) = extent(&b);
-        if !t.wrap && w > room.0 + 0.5 {
-            b = sh.layout(&mut fonts.system, s, size, k, t.weight, false, Some((room.0, size * LINE)));
-            (w, h) = extent(&b);
-        }
+        let laid = sh.laid(&mut fonts, s, (size, k), t.weight, t.wrap, room);
         let (x, y) = self.at(a.x, a.y);
-        let top = if t.wrap { y } else { y + (room.1 - h) / 2.0 };
-        let _ = w;
+        let top = if t.wrap { y } else { y + (room.1 - laid.h) / 2.0 };
         let limit = self.limit.get().and(if t.wrap { IRect::around(x - size, y, x + room.0 + size, y + room.1 + size * 0.3) } else { IRect::new(i32::MIN, i32::MIN, i32::MAX, i32::MAX) });
         let ink = pixel(t.color);
         let mut px = self.canvas.px.borrow_mut();
-        let Fonts { system, glyphs, emoji, drawn } = &mut *fonts;
+        let Fonts { system, glyphs, emoji, .. } = &mut *fonts;
         // The pictures of letters are kept, but not for ever.
-        *drawn += s.len();
-        if *drawn > 60_000 {
-            (*glyphs, *drawn) = (ct::SwashCache::new(), 0);
+        if glyphs.image_cache.len() > LETTERS {
+            *glyphs = ct::SwashCache::new();
             emoji.clear();
         }
-        let mut line = None;
-        for run in b.layout_runs() {
-            // The space at which a line was broken belongs to neither half.
-            let broken = line.replace(run.line_i) == Some(run.line_i) && !run.rtl;
-            let gap = run.glyphs.iter().find(|g| !run.text[g.start..g.end].trim().is_empty()).map_or(0.0, |g| if broken { g.x } else { 0.0 });
+        for Line { w, y, gap, glyphs: letters } in &laid.lines {
             let left = match t.align {
                 Align::Left => 0.0,
-                Align::Center => (room.0 - run.line_w + gap) / 2.0,
-                Align::Right => room.0 - run.line_w + gap,
+                Align::Center => (room.0 - w + gap) / 2.0,
+                Align::Right => room.0 - w + gap,
             } - gap;
-            let base = (top + run.line_y).round();
-            for g in run.glyphs {
+            let base = (top + y).round();
+            for g in letters {
                 let p = g.physical((x + left, base), 1.0);
                 match glyphs.get_image(system, p.cache_key) {
                     Some(i) if !i.data.is_empty() => blit(&mut px, self.canvas.w, limit, i, (p.x, p.y), ink),
@@ -747,6 +799,28 @@ mod tests {
         assert_eq!((px[0], px[10]), (0xffff0000, 0));
         assert_eq!(px[25 * 40 - 40 + 35] & 0x00ffffff, 0x00ff0000);
         assert!(px.iter().all(|p| p & 0xffff == 0));
+    }
+    #[test]
+    fn a_text_looks_the_same_the_second_time() {
+        let sh = Shared::new();
+        let t = |align, wrap| TextStyle { size: 13.0, weight: 400, align, color: Color::WHITE, wrap };
+        let once = || {
+            let mut px = vec![0; 300 * 100];
+            {
+                let c = Canvas::new(&mut px, (300, 100));
+                let p = Painter::new(&c, &sh, (0.0, 0.0), 1.25, (240.0, 80.0));
+                p.text("Too long for its place", rect(0.0, 0.0, 60.0, 20.0), t(Align::Left, false));
+                p.text("Broken into several lines of text", rect(100.0, 0.0, 90.0, 60.0), t(Align::Center, true));
+            }
+            px
+        };
+        let first = once();
+        assert_eq!(sh.fonts.borrow().laid.len(), 2);
+        assert!(once() == first && first.iter().any(|p| *p != 0));
+        assert_eq!(sh.fonts.borrow().laid.len(), 2);
+        // Another typeface puts the letters elsewhere.
+        sh.set_family("");
+        assert!(sh.fonts.borrow().laid.is_empty());
     }
     #[test]
     fn what_is_clipped_stays_inside() {
