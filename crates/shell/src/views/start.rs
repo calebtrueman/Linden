@@ -102,7 +102,7 @@ fn tile(ui: &mut Ui, r: Rect, id: &str) {
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
-    ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+    ui.section(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0);
     let pins = pinned(st);
     if pins.is_empty() {
         ui.text(tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
@@ -113,7 +113,7 @@ pub fn body(ui: &mut Ui) {
         }
     }
     if recent(st) > 0 {
-        ui.text(tr("Recent"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+        ui.section(tr("Recent"), a.cut_top(34.0).inset(6.0, 0.0), 13.0);
         for row in st.recent[..recent(st)].chunks(2) {
             for ((name, path), mut r) in row.iter().zip(a.cut_top(48.0).columns(2, 6.0)) {
                 r = r.inset(2.0, 2.0);
@@ -127,7 +127,7 @@ pub fn body(ui: &mut Ui) {
     }
     // The list takes a moment after the start.
     if !listed(st).is_empty() {
-        ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+        ui.section(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0);
     }
     for row in listed(st).chunks(COLS) {
         for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {

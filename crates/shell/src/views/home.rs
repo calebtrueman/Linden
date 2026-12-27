@@ -398,7 +398,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         ui.button(head.cut_right(68.0).inset(2.0, 3.0), None, tr("Today"), Kind::Normal, Act::Day(today));
     }
     let title = smooth_core::i18n::month_year(st.day);
-    let w = ui.p.measure(&title, 14.0, 600) + 34.0;
+    let w = ui.p.measure(&title, 14.0, 600) + if cfg!(windows) { 34.0 } else { 24.0 };
     let mut t = head.cut_left(w);
     ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
     ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
@@ -426,7 +426,12 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
             } else {
                 c.text
             };
-            ui.center(&d.d.to_string(), rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 13.5, 600, col);
+            // Only the days that matter are bold, and a day without dots stands in the middle.
+            let (place, weight) = match cfg!(windows) {
+                true => (rect(q.x, q.y - 1.0, q.w, q.h - 4.0), 600),
+                false => (if st.agenda(d).is_empty() { q } else { rect(q.x, q.y - 1.0, q.w, q.h - 4.0) }, if on || d == today { 600 } else { 400 }),
+            };
+            ui.center(&d.d.to_string(), place, 13.5, weight, col);
             for k in 0..st.agenda(d).len().min(3) {
                 let n = st.agenda(d).len().min(3) as f32;
                 ui.p.circle(q.cx() + (k as f32 - (n - 1.0) / 2.0) * 5.0, q.bottom() - 6.5, 1.7, if on { c.on_accent } else { c.accent });

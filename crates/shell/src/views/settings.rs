@@ -3,6 +3,7 @@ use super::bar::{limit, utc};
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
+use smooth_compose::{Align, TextStyle};
 use smooth_core::config::*;
 use smooth_core::date::minutes;
 use smooth_core::i18n::{plural, tr};
@@ -118,7 +119,7 @@ impl List<'_, '_, '_> {
         self.a.cut_top(8.0);
         let r = self.a.cut_top(28.0);
         if !self.dry {
-            self.ui.text(s, r.inset(4.0, 0.0), 12.5, 600, self.ui.c.dim);
+            self.ui.section(s, r.inset(4.0, 0.0), 12.5);
         }
     }
     /// Inline controls use the padded content area. A switch uses the entire card.
@@ -126,19 +127,26 @@ impl List<'_, '_, '_> {
         self.card(title, sub, ctl).map(|r| r.inset(ROW_PAD, 0.0))
     }
     fn card(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
-        let r = self.a.cut_top(if sub.is_empty() { 50.0 } else { 62.0 }).inset(0.0, 3.0);
+        let w = self.a.w - 2.0 * ROW_PAD - ctl - 14.0;
+        // What does not fit into one line next to the control gets a second one.
+        let more = if cfg!(windows) || sub.is_empty() || self.ui.p.measure(sub, 12.0, 400) <= w { 0.0 } else { 16.0 };
+        let r = self.a.cut_top(if sub.is_empty() { 50.0 } else { 62.0 + more }).inset(0.0, 3.0);
         if self.dry {
             return None;
         }
         let c = self.ui.c;
         self.ui.p.fill(r, ROW_RADIUS, c.card);
         let q = r.inset(ROW_PAD, 0.0);
-        let w = q.w - ctl - 14.0;
         if sub.is_empty() {
             self.ui.text(title, rect(q.x, q.y, w, q.h), 13.5, 400, c.text);
         } else {
             self.ui.text(title, rect(q.x, q.y + 9.0, w, 20.0), 13.5, 400, c.text);
-            self.ui.text(sub, rect(q.x, q.y + 29.0, w, 18.0), 12.0, 400, c.faint);
+            if more > 0.0 {
+                let style = TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.faint, wrap: true };
+                self.ui.p.text(sub, rect(q.x, q.y + 30.0, w, 33.0), style);
+            } else {
+                self.ui.text(sub, rect(q.x, q.y + 29.0, w, 18.0), 12.0, 400, c.faint);
+            }
         }
         Some(r)
     }
@@ -155,7 +163,10 @@ impl List<'_, '_, '_> {
     }
     pub fn choose(&mut self, title: &str, sub: &str, items: &[(String, bool, Act)]) {
         let w = items.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        let row = self.a.w - 2.0 * ROW_PAD;
+        // All the room that a short title leaves, before a word is cut.
+        let most = if cfg!(windows) { row * 0.62 } else { (row - self.ui.p.measure(title, 13.5, 400) - 18.0).max(row * 0.62) };
+        let w = (w * items.len() as f32).min(most);
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
         let from = self.ui.out.spots.len();
@@ -257,7 +268,7 @@ fn rows(l: &mut List, p: Page) {
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
             accent(l);
-            l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, if cfg!(windows) { "Segoe UI" } else { "Inter" });
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
@@ -535,6 +546,10 @@ fn accent(l: &mut List) {
     let cur = st.cfg.look.accent.clone();
     let Some(q) = l.row(tr("Accent"), tr("Automatic follows the wallpaper"), 321.0) else { return };
     let c = l.ui.c;
+    // Linden, honey, terracotta, rose, plum, dusk, lake and sage.
+    #[cfg(not(windows))]
+    let choices = ["", "windows", "#a9b86b", "#dcae56", "#dd9468", "#d98a86", "#bb95bf", "#98a0d6", "#82aec6", "#82b79a"];
+    #[cfg(windows)]
     let choices = ["", "windows", "#7aa2f7", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
     let mut x = q.right();
     for hex in choices.iter().rev() {

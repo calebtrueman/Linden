@@ -11,6 +11,8 @@ const W: f32 = 440.0;
 const PAD: f32 = 22.0;
 const HEAD: f32 = 46.0;
 const FOOT: f32 = 38.0;
+/// Above some of the notes.
+const CHAPTER: f32 = if cfg!(windows) { 12.5 } else { 15.0 };
 /// The notes scroll when there are more than fit in here.
 const NOTES: f32 = 280.0;
 
@@ -19,7 +21,7 @@ fn places<'a>(sh: &Shared, r: &'a Release, w: f32) -> (Vec<(&'a Note, Rect)>, f3
     let mut y = 0.0;
     let list = r.notes.iter().enumerate().map(|(i, n)| {
         let (text, x, size, weight, gap) = match n {
-            Note::Head(t) => (t, 0.0, 12.5, 600, if i > 0 { 12.0 } else { 0.0 }),
+            Note::Head(t) => (t, 0.0, CHAPTER, 600, if i > 0 { 12.0 } else { 0.0 }),
             Note::Item(t) => (t, 16.0, 13.0, 400, 7.0),
             Note::Text(t) => (t, 0.0, 13.0, 400, 7.0),
         };
@@ -124,7 +126,7 @@ pub fn body(ui: &mut Ui) {
     let w = ui.p.area().w;
     for (n, at) in places(ui.p.shared(), r, w).0 {
         match n {
-            Note::Head(t) => ui.text(t, at, 12.5, 600, c.dim),
+            Note::Head(t) => ui.text(t, at, CHAPTER, 600, c.dim),
             Note::Text(t) => drop(ui.para(t, at, 13.0, c.text)),
             Note::Item(t) => {
                 ui.p.circle(5.0, at.y + 9.0, 2.2, c.accent);

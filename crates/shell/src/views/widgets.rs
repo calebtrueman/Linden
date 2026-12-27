@@ -19,7 +19,7 @@ pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
     match w {
-        What::Weather => (400.0, 376.0),
+        What::Weather => (400.0, if cfg!(windows) { 376.0 } else { 380.0 }),
         What::Windows(id) => {
             let n = st.windows_on(id, ctx.monitor).len().max(1);
             let cols = n.min(4) as f32;
@@ -49,7 +49,7 @@ fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     a.cut_top(6.0);
     let w = ui.p.measure(right, 12.5, 400) + 4.0;
     ui.right(right, h.cut_right(w), 12.5, 400, ui.c.dim);
-    ui.text(s, h, 15.0, 600, ui.c.text);
+    ui.text(s, h, TITLE, 600, ui.c.text);
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
@@ -186,7 +186,7 @@ fn share(v: f32) -> String {
 }
 fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
     let (st, c) = (ui.st, ui.c);
-    ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), 12.5, 600, c.dim);
+    ui.section(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), 12.5);
     a.cut_top(6.0);
     for p in st.top.iter().take(TOP) {
         let mut r = a.cut_top(38.0);
@@ -208,17 +208,26 @@ fn weather(ui: &mut Ui, mut a: Rect) {
     ui.right(town, rect(h.x, h.y + 10.0, h.w, 22.0), 15.0, 600, c.text);
     ui.right(sky_name(w.sky), rect(h.x, h.y + 32.0, h.w, 18.0), 12.5, 400, c.dim);
     a.cut_top(8.0);
-    let row = a.cut_top(24.0).columns(3, 4.0);
-    for (r, (l, v)) in
-        row.into_iter().zip([(tr("Feels like"), degrees(st, w.feels)), (tr("Wind"), format!("{:.0} {}", w.wind, tr("km/h"))), (tr("Humidity"), smooth_core::i18n::percent(w.humidity.round()))])
-    {
+    let line = a.cut_top(24.0);
+    let facts = [(tr("Feels like"), degrees(st, w.feels)), (tr("Wind"), format!("{:.0} {}", w.wind, tr("km/h"))), (tr("Humidity"), smooth_core::i18n::percent(w.humidity.round()))];
+    let row = if cfg!(windows) {
+        line.columns(3, 4.0)
+    } else {
+        // Each as wide as it is, and the same space between them.
+        let wide = facts.each_ref().map(|(l, v)| (ui.p.measure(l, 12.0, 400) + 5.0 + ui.p.measure(v, 12.0, 600)).ceil() + 1.0);
+        let gap = ((line.w - wide.iter().sum::<f32>()) / 2.0).max(4.0);
+        let mut rest = line;
+        wide.iter().map(|w| (rest.cut_left(*w), rest.cut_left(gap)).0).collect()
+    };
+    for (r, (l, v)) in row.into_iter().zip(facts) {
         let lw = ui.p.measure(l, 12.0, 400) + 5.0;
         ui.text(l, r, 12.0, 400, c.faint);
         ui.text(&v, rect(r.x + lw, r.y, r.w - lw, r.h), 12.0, 600, c.dim);
     }
     a.cut_top(10.0);
     let hours = a.cut_top(92.0);
-    ui.card(hours);
+    // A white cloud needs something darker behind it than white.
+    ui.p.fill(hours, 16.0, if cfg!(windows) { c.card } else { c.well });
     for (r, (h, t, s, rain)) in hours.inset(8.0, 8.0).columns(7, 0.0).into_iter().zip(w.hours.iter().step_by(2)) {
         ui.center(&st.clock(*h as i64 * 60), rect(r.x, r.y, r.w, 16.0), 10.8, 400, c.faint);
         ui.p.text(sky_glyph(*s, (6..21).contains(h)), rect(r.x, r.y + 18.0, r.w, 24.0), Ui::style(17.0, 400, c.text, smooth_compose::Align::Center));
@@ -231,7 +240,11 @@ fn weather(ui: &mut Ui, mut a: Rect) {
         let mut r = a.cut_top(27.0);
         let name = if n == 0 { tr("Today").to_string() } else { capital(weekday(d.weekday())) };
         ui.text(&name, r.cut_left(108.0), 13.0, 400, c.text);
-        ui.p.text(sky_glyph(*s, true), r.cut_left(34.0), Ui::style(15.0, 400, c.text, smooth_compose::Align::Center));
+        let sky = r.cut_left(34.0);
+        if cfg!(not(windows)) && !c.dark {
+            ui.p.fill(sky.center(30.0, 23.0), 11.5, c.track);
+        }
+        ui.p.text(sky_glyph(*s, true), sky, Ui::style(15.0, 400, c.text, smooth_compose::Align::Center));
         ui.right(&degrees(st, *l), r.cut_left(38.0), 12.5, 400, c.dim);
         ui.right(&degrees(st, *h), r.cut_right(36.0), 12.5, 600, c.text);
         let b = rect(r.x + 10.0, r.cy() - 2.5, r.w - 14.0, 5.0);
@@ -288,7 +301,7 @@ fn limits(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
     let gear = rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0);
     let what = if st.cfg.ai.count == Count::Left { tr("what is left") } else { tr("what is used") };
-    let w = ui.p.measure(tr("AI limits"), 15.0, 600) + 9.0;
+    let w = ui.p.measure(tr("AI limits"), TITLE, 600) + 9.0;
     ui.text(what, rect(a.x + w, a.y + 1.0, a.w - w - 30.0, 24.0), 12.5, 400, ui.c.faint);
     title(ui, &mut a, tr("AI limits"), "");
     ui.icon_button(gear, g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Ai)));
@@ -414,7 +427,7 @@ fn screen(ui: &mut Ui, mut a: Rect) {
         -1 => tr("Yesterday").to_string(),
         _ => smooth_core::i18n::long_date(day),
     };
-    ui.text(tr("Screen time"), h, 15.0, 600, c.text);
+    ui.text(tr("Screen time"), h, TITLE, 600, c.text);
     let mut t = a.cut_top(60.0);
     ui.text(&span(st.screen.total(day)), rect(t.x, t.y, t.w, 34.0), 28.0, 600, c.text);
     ui.text(&name, rect(t.x, t.y + 35.0, t.w, 18.0), 12.5, 400, c.dim);

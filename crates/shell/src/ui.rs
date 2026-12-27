@@ -192,6 +192,9 @@ pub struct Ctx {
     pub h: f32,
 }
 
+/// What a panel is called. The headings within it are smaller.
+pub const TITLE: f32 = if cfg!(windows) { 15.0 } else { 20.0 };
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
     Primary,
@@ -220,6 +223,10 @@ impl<'a, 'p> Ui<'a, 'p> {
         let h = self.p.shared().measure(s, size, 400, Some(r.w)).1;
         self.p.text(s, rect(r.x, r.y, r.w, h.min(r.h) + 1.0), TextStyle { size, weight: 400, align: Align::Left, color, wrap: true });
         h
+    }
+    /// What a part of a panel is called. `size` is the one on Windows; here all of them are small headings.
+    pub fn section(&self, s: &str, r: Rect, size: f32) {
+        self.text(s, r, if cfg!(windows) { size } else { 15.0 }, 600, self.c.dim);
     }
     pub fn card(&self, r: Rect) {
         self.p.fill(r, 16.0, self.c.card);
@@ -389,6 +396,15 @@ impl<'a, 'p> Ui<'a, 'p> {
         }
     }
     pub fn empty(&self, r: Rect, glyph: char, title: &str, sub: &str) {
+        if cfg!(not(windows)) {
+            let mut a = r.center(r.w - 40.0, if sub.is_empty() { 78.0 } else { 98.0 });
+            let sign = a.cut_top(44.0).center(44.0, 44.0);
+            self.p.fill(sign, 22.0, self.c.card);
+            self.p.icon(glyph, sign, 20.0, self.c.dim);
+            a.cut_top(12.0);
+            self.center(title, a.cut_top(22.0), 15.0, 600, self.c.text);
+            return self.center(sub, a.cut_top(20.0), 12.0, 400, self.c.dim);
+        }
         let a = r.center(r.w - 40.0, 78.0);
         self.p.icon(glyph, rect(a.x, a.y, a.w, 26.0), 22.0, self.c.faint);
         self.center(title, rect(a.x, a.y + 32.0, a.w, 20.0), 13.0, 600, self.c.dim);
@@ -402,12 +418,36 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
+/// The mark of Linden: a leaf of the tree, with the lighter half in the sun.
+#[cfg(not(windows))]
+pub fn leaf(p: &Painter, c: &Palette, r: Rect) {
+    // In hundredths of a square; `res/linux/smooth.svg` has the same.
+    let k = r.h / 100.0;
+    let at = |x: f32, y: f32| (r.cx() + (x - 50.0) * k, r.cy() + (y - 50.0) * k);
+    let half = |from: (f32, f32), all: &[[f32; 6]], line: Option<f32>, col: Color| {
+        let all: Vec<[f32; 6]> = all
+            .iter()
+            .map(|c| {
+                let (a, b, e) = (at(c[0], c[1]), at(c[2], c[3]), at(c[4], c[5]));
+                [a.0, a.1, b.0, b.1, e.0, e.1]
+            })
+            .collect();
+        p.curves(at(from.0, from.1), &all, line, col);
+    };
+    half((37.6, 64.4), &[[26.7, 69.4, 10.5, 61.2, 11.1, 43.8], [13.4, 25.4, 33.2, 18.3, 50.4, 17.7], [60.1, 17.2, 67.3, 15.9, 76.1, 9.5]], None, c.accent);
+    half((40.7, 66.6), &[[38.7, 79.9, 53.9, 92.7, 68.9, 86.3], [86.0, 78.4, 85.8, 56.2, 80.9, 39.1], [78.0, 29.7, 76.1, 22.1, 79.2, 11.6]], None, c.accent.mix(c.text, 0.5));
+    half((39.1, 65.5), &[[33.2, 74.0, 27.6, 80.5, 17.7, 84.1]], Some(6.0 * k), c.accent);
+}
+
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        #[cfg(not(windows))]
+        Drawn::Mark => leaf(p, c, r),
         // Four drops around a point.
+        #[cfg(windows)]
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 let s = r.h * 0.285;

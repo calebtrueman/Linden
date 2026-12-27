@@ -17,6 +17,18 @@ const SERIF: &[u8] = include_bytes!("../../res/fraunces-medium.ttf");
 const SERIF_NAME: &str = "Fraunces";
 /// Text this large and bold is a heading.
 const HEADING: f32 = 15.0;
+/// From here on figures are something to look at as well: a clock, a temperature.
+const DISPLAY: f32 = 28.0;
+/// The sizes that text has: remarks, details, text, headings, titles, and two for what is to be seen from afar.
+/// Whatever a view asks for goes to the nearest one, so that all of them have the same few.
+const SCALE: [f32; 7] = [11.0, 12.0, 13.0, HEADING, 20.0, DISPLAY, 40.0];
+/// The size on the scale. What is much smaller or larger than it is part of a drawing, such as a letter in place of an icon.
+fn step(size: f32) -> f32 {
+    if !(10.0..=44.0).contains(&size) {
+        return size;
+    }
+    SCALE.into_iter().rev().min_by(|a, b| (a - size).abs().total_cmp(&(b - size).abs())).unwrap_or(size)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Align {
@@ -123,10 +135,11 @@ impl Shared {
         f.drawn = 0;
         self.widths.borrow_mut().clear();
     }
-    /// Figures that change stay in the other face, where all are of equal width. So does what the serif could only write in part.
+    /// Small figures stay in the other face, where all are of equal width. So does what the serif could only write in part.
     fn is_heading(&self, text: &str, size: f32, weight: u16) -> bool {
         let known = |c: char| matches!(c, ' '..='~' | '\u{a0}'..='\u{ff}' | 'ı' | 'Œ' | 'œ' | '–' | '—' | '‘'..='‚' | '“'..='„' | '…' | '‹' | '›' | '€' | '™');
-        self.serif.get() && size >= HEADING - 0.01 && weight >= 600 && text.starts_with(char::is_alphabetic) && text.chars().all(known)
+        let begins = |c: char| c.is_alphabetic() || size >= DISPLAY - 0.01 && (c.is_ascii_digit() || c == '-');
+        self.serif.get() && size >= HEADING - 0.01 && weight >= 600 && text.starts_with(begins) && text.chars().all(known)
     }
     /// Lines of text; with a room, broken or cut to fit it.
     /// `k`: how many pixels a unit has here. A heading is one by its size in units.
@@ -158,6 +171,7 @@ impl Shared {
     }
     /// Width and height of one line, or of a wrapped paragraph.
     pub fn measure(&self, text: &str, size: f32, weight: u16, wrap: Option<f32>) -> (f32, f32) {
+        let size = step(size);
         let key = (text.to_string(), (size * 100.0) as u32, weight);
         if let Some(m) = self.widths.borrow().get(&key).filter(|_| wrap.is_none()) {
             return *m;
@@ -175,7 +189,7 @@ impl Shared {
     }
     /// Which character is at `x`.
     pub fn char_at(&self, text: &str, size: f32, weight: u16, x: f32) -> usize {
-        let b = self.layout(&mut self.fonts.borrow_mut().system, text, size, 1.0, weight, false, None);
+        let b = self.layout(&mut self.fonts.borrow_mut().system, text, step(size), 1.0, weight, false, None);
         let at = b.hit(x, 1.0).map_or(0, |c| c.index);
         text.char_indices().take_while(|(i, _)| *i < at).count()
     }
@@ -527,9 +541,9 @@ impl<'a> Painter<'a> {
             return;
         }
         let k = self.scale;
-        let (room, size) = ((a.w * k, a.h * k), t.size * k);
+        let (room, size) = ((a.w * k, a.h * k), step(t.size) * k);
         let mut fonts = sh.fonts.borrow_mut();
-        let mut b = sh.layout(&mut fonts.system, s, size, k, t.weight, t.wrap, t.wrap.then_some(room));
+        let mut b = sh.layout(&mut fonts.system, s, size, k, t.weight, t.wrap, t.wrap.then_some((room.0 + 0.5, room.1)));
         let (mut w, mut h) = extent(&b);
         if !t.wrap && w > room.0 + 0.5 {
             b = sh.layout(&mut fonts.system, s, size, k, t.weight, false, Some((room.0, size * LINE)));
@@ -580,6 +594,19 @@ impl<'a> Painter<'a> {
     /// How high the text gets when it is broken into lines of this width.
     pub fn height(&self, s: &str, size: f32, weight: u16, w: f32) -> f32 {
         self.shared.measure(s, size, weight, Some(w)).1
+    }
+    /// A shape that begins at `from` and goes on in curves of two handles and an end each: filled, or as a round line.
+    pub fn curves(&self, from: (f32, f32), all: &[[f32; 6]], line: Option<f32>, col: Color) {
+        let mut p = sk::PathBuilder::new();
+        let (x, y) = self.at(from.0, from.1);
+        p.move_to(x, y);
+        for c in all {
+            let [(a, b), (c, d), (x, y)] = [(c[0], c[1]), (c[2], c[3]), (c[4], c[5])].map(|(x, y)| self.at(x, y));
+            p.cubic_to(a, b, c, d, x, y);
+        }
+        if let Some(p) = p.finish() {
+            self.path(&p, line.map(|w| w * self.scale), sk::Shader::SolidColor(Self::ink(col)));
+        }
     }
     /// A glyph from the system icon font, centred in `a`.
     pub fn icon(&self, glyph: char, a: Rect, size: f32, col: Color) {
@@ -737,6 +764,14 @@ mod tests {
         assert!(sun >> 16 & 255 > 200 && sun & 255 < 140, "{sun:x}");
     }
     #[test]
+    fn text_has_a_few_sizes() {
+        for (asked, given) in [(10.5, 11.0), (11.5, 12.0), (12.5, 13.0), (13.5, 13.0), (14.0, 15.0), (17.0, 15.0), (19.0, 20.0), (24.0, 28.0), (30.0, 28.0), (38.0, 40.0)] {
+            assert_eq!(step(asked), given, "{asked}");
+        }
+        // Letters in place of small and large icons are as large as those.
+        assert_eq!((step(8.5), step(55.0)), (8.5, 55.0));
+    }
+    #[test]
     fn colours_have_their_places() {
         let red = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
         let px = draw(40, 40, |p| {
@@ -777,10 +812,14 @@ mod tests {
         for (text, size, weight, serif) in [
             ("Good morning, Caleb", 15.0, 600, true),
             ("Übersicht – März", 19.0, 600, true),
-            // Small, thin, figures that change, and letters it does not have.
+            // Figures only where they are large enough to be looked at from afar.
+            ("16:29", 28.0, 600, true),
+            ("-4°", 40.0, 600, true),
+            ("24:59", 20.0, 600, false),
+            ("482 913", 15.0, 600, false),
+            // Small, thin, and letters it does not have.
             ("Stash", 13.0, 600, false),
             ("Sunday", 19.0, 400, false),
-            ("16:29", 30.0, 600, false),
             ("Доброе утро", 19.0, 600, false),
             ("Dzień dobry", 19.0, 600, false),
         ] {

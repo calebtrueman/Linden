@@ -117,7 +117,12 @@ pub fn body(ui: &mut Ui) {
     let mut chosen = None;
     for (n, id) in st.clips.iter().enumerate() {
         if pins > 0 && (n == 0 || n == pins) {
-            ui.text(if n == 0 { tr("Kept") } else { tr("Recent") }, a.cut_top(HEAD).inset(6.0, 0.0), 12.0, 600, c.faint);
+            let (name, r) = (if n == 0 { tr("Kept") } else { tr("Recent") }, a.cut_top(HEAD).inset(6.0, 0.0));
+            if cfg!(windows) {
+                ui.text(name, r, 12.0, 600, c.faint);
+            } else {
+                ui.section(name, r, 12.0);
+            }
         }
         let r = a.cut_top(ROW);
         if let Some(i) = st.stash.get(*id) {

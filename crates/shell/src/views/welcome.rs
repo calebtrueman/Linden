@@ -23,7 +23,12 @@ pub fn draw(ui: &mut Ui, step: u8) {
             a.cut_top(62.0);
             ui.text(&tr("This is {}").replace("{}", smooth_core::brand::NAME), a.cut_top(36.0), 26.0, 600, c.text);
             a.cut_top(6.0);
-            let h = ui.para(tr("A floating bar instead of the taskbar, and one pill in the middle that turns into whatever you need: music, search, notes, a timer."), a, 14.0, c.dim);
+            let h = ui.para(
+                tr("A floating bar instead of the taskbar, and one pill in the middle that turns into whatever you need: music, search, notes, a timer."),
+                a,
+                if cfg!(windows) { 14.0 } else { 13.0 },
+                c.dim,
+            );
             a.cut_top(h + 20.0);
             for (gl, t) in [
                 (g::KEYBOARD, tr("The Windows key opens Start and search")),
@@ -39,7 +44,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
         }
         1 => {
             head(ui, &mut a, tr("How should it look?"), tr("You can change all of this later in settings."));
-            ui.text(tr("Theme"), a.cut_top(26.0), 12.5, 600, c.dim);
+            ui.section(tr("Theme"), a.cut_top(26.0), 12.5);
             let t = st.cfg.look.theme;
             let set = |t: Theme| Act::Set(Rc::new(move |c| c.look.theme = t));
             ui.segments(
@@ -47,7 +52,7 @@ pub fn draw(ui: &mut Ui, step: u8) {
                 &[(tr("Dark").into(), t == Theme::Dark, set(Theme::Dark)), (tr("Light").into(), t == Theme::Light, set(Theme::Light)), (tr("Like Windows").into(), t == Theme::Auto, set(Theme::Auto))],
             );
             a.cut_top(14.0);
-            ui.text(tr("Place on the screen"), a.cut_top(26.0), 12.5, 600, c.dim);
+            ui.section(tr("Place on the screen"), a.cut_top(26.0), 12.5);
             let e = st.cfg.bar.edge;
             let set = |e: Edge| Act::Set(Rc::new(move |c| c.bar.edge = e));
             ui.segments(a.cut_top(42.0), &[(tr("Bottom").into(), e == Edge::Bottom, set(Edge::Bottom)), (tr("Top").into(), e == Edge::Top, set(Edge::Top))]);
@@ -86,7 +91,13 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, sub: &str) {
     ui.text(sub, a.cut_top(24.0), 13.5, 400, ui.c.dim);
     a.cut_top(18.0);
 }
+/// The mark of the app: a leaf.
+#[cfg(not(windows))]
+pub fn mark(ui: &Ui, r: Rect) {
+    leaf(ui.p, &ui.c, r);
+}
 /// The mark of the app: four drops around a point.
+#[cfg(windows)]
 pub fn mark(ui: &Ui, r: Rect) {
     let c = ui.c;
     let (s, gap) = (r.w * 0.46, r.w * 0.08);

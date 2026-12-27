@@ -100,7 +100,7 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
     if let Some((on, act)) = switch {
         ui.toggle(h.cut_right(46.0), 0.0, 12.0, on, title, act);
     }
-    ui.text(title, h, 15.0, 600, ui.c.text);
+    ui.text(title, h, TITLE, 600, ui.c.text);
 }
 
 /// A wide tile: the left part switches, the arrow leads further.
@@ -127,9 +127,16 @@ fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act
 fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: Act) {
     let c = ui.c;
     let lit = on == Some(true);
-    ui.p.fill(r, 15.0, if lit { c.accent } else { c.card });
-    ui.p.icon(glyph, rect(r.x, r.y + 9.0, r.w, 24.0), 17.0, if lit { c.on_accent } else { c.text });
-    ui.center(label, rect(r.x + 3.0, r.bottom() - 25.0, r.w - 6.0, 16.0), 10.8, 400, if lit { c.on_accent } else { c.dim });
+    // Here it glows like the wide tiles above that are on.
+    let (back, sign, ink) = match lit {
+        false => (c.card, c.text, c.dim),
+        true if cfg!(windows) => (c.accent, c.on_accent, c.on_accent),
+        true => (c.accent.alpha(0.24), c.accent, c.text),
+    };
+    ui.p.fill(r, 15.0, back);
+    ui.p.icon(glyph, rect(r.x, r.y + 9.0, r.w, 24.0), 17.0, sign);
+    let edge = if cfg!(windows) { 3.0 } else { 1.0 };
+    ui.center(label, rect(r.x + edge, r.bottom() - 25.0, r.w - 2.0 * edge, 16.0), 10.8, 400, ink);
     let s = ui.spot(r, label, 15.0, act);
     if let Some(v) = on {
         s.role = Role::Toggle(v);
@@ -207,7 +214,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     // Use the tile area so the volume control and the tray stay under the pointer.
     let mut tiles = a.cut_top(152.0);
     if st.mixer {
-        ui.text(label, tiles.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+        ui.section(label, tiles.cut_top(28.0).inset(4.0, 0.0), 12.5);
         tiles.cut_bottom(12.0);
         ui.out.body = Some((tiles, session_height(st)));
     } else {
@@ -219,7 +226,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
         let label = tr("Pin icons");
         let width = ui.p.measure(label, 13.0, 600) + 40.0;
         ui.button(heading.cut_right(width), Some(g::PIN), label, Kind::Normal, Act::Open(What::Quick(Quick::Tray)));
-        ui.text(tr("In the background"), heading, 12.5, 600, c.dim);
+        ui.section(tr("In the background"), heading, 12.5);
         for row in icons.chunks(TRAY_COLS) {
             for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
                 tray_icon(ui, *i, r.center(38.0, 38.0));
@@ -342,12 +349,12 @@ fn power(ui: &mut Ui, mut a: Rect) {
         ui.text(&sub, rect(r.x, r.cy() + 2.0, r.w, 18.0), 12.5, 400, c.dim);
     }
     if let Some(m) = st.mode {
-        ui.text(tr("Mode"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+        ui.section(tr("Mode"), a.cut_top(28.0).inset(4.0, 0.0), 12.5);
         let items: Vec<_> = [Mode::Efficiency, Mode::Balanced, Mode::Performance].into_iter().map(|x| (mode_name(x).to_string(), x == m, Act::Mode(x))).collect();
         ui.segments(a.cut_top(40.0), &items);
         a.cut_top(12.0);
     }
-    ui.text(tr("Plan"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+    ui.section(tr("Plan"), a.cut_top(28.0).inset(4.0, 0.0), 12.5);
     for p in &st.plans {
         let r = a.cut_top(42.0).inset(0.0, 2.0);
         choice(ui, r, &p.name, p.active, Act::Plan(p.id));
@@ -427,13 +434,13 @@ pub fn body(ui: &mut Ui, q: Quick) {
             }
         }
         Quick::Sound => {
-            ui.text(tr("Play through"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+            ui.section(tr("Play through"), a.cut_top(28.0).inset(4.0, 0.0), 12.5);
             for d in &st.sound.devices {
                 let r = a.cut_top(44.0).inset(0.0, 2.0);
                 choice(ui, r, &d.name, d.id == st.sound.device, Act::Output(d.id.clone()));
             }
             a.cut_top(12.0);
-            ui.text(tr("Apps"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+            ui.section(tr("Apps"), a.cut_top(28.0).inset(4.0, 0.0), 12.5);
             a.cut_top(4.0);
             sessions(ui, a);
         }

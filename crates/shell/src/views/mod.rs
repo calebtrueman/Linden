@@ -196,6 +196,10 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 pub fn radius(w: &What, h: f32) -> f32 {
     match w {
         What::Island(_) => (h / 2.0).min(24.0),
+        // One for menus, one for tips, one for every panel.
+        What::Menu(_) if cfg!(not(windows)) => 16.0,
+        What::Tip(_) if cfg!(not(windows)) => 10.0,
+        w if cfg!(not(windows)) && !matches!(w, What::Carried(_)) => 24.0,
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
