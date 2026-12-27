@@ -1125,13 +1125,13 @@ impl App {
             }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q {
+                    let before = st.results.clone();
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
                     st.results.extend(v.iter().map(crate::search::file_hit));
-                    let before = st.results.clone();
                     crate::search::sort(&mut st.results);
+                    crate::search::hold(&before, st.selected, &mut st.results);
                     self.dirty |= topic::SEARCH;
                 }
-                    crate::search::hold(&before, st.selected, &mut st.results);
             }
             Msg::Weather(w) => match w {
                 Some(w) => {
@@ -1855,12 +1855,27 @@ impl App {
         }
         let _ = self.to.audio.send(audio::Cmd::Watch(false));
         self.focus = None;
-        self.soft = false;
+        let soft = std::mem::take(&mut self.soft);
         self.switch_cursor = None;
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);
+        if back {
+            self.hand_back();
+        }
+        // What opened by pointing never had the keyboard. A menu may be why it is with us, and has to give it back.
+        if !soft || cfg!(windows) {
+            self.before = 0;
+        }
+        if self.game {
+            if let Some(screen) = self.screen(p.monitor) {
+                screen.vanish(true);
+            }
+        }
+    }
+    /// The keyboard goes to the window that had it before us.
+    fn hand_back(&mut self) {
         let mine = wins::foreground();
-        if back && self.before != 0 && self.screens.iter().any(|s| s.input == mine) {
+        if self.before != 0 && self.screens.iter().any(|s| s.input == mine) {
             // The window that was in front may be the one that was just closed.
             let next = Some(self.before).filter(|w| wins::exists(*w)).or_else(|| self.st.wins.iter().find(|w| !w.minimized && wins::exists(w.hwnd)).map(|w| w.hwnd));
             if let Some(w) = next {
@@ -1868,10 +1883,12 @@ impl App {
             }
         }
         self.before = 0;
-        if self.game {
-            if let Some(screen) = self.screen(p.monitor) {
-                screen.vanish(true);
-            }
+    }
+    /// A menu that was open by itself is gone, and nothing has come of it that takes the keyboard. Without this it
+    /// would stay with us, and what is typed next would be lost.
+    pub fn menu_left(&mut self) {
+        if cfg!(not(windows)) && self.shown.panel.is_none() && self.shown.menu.is_none() {
+            self.hand_back();
         }
     }
     pub fn forget_password(&mut self) {
@@ -1921,6 +1938,11 @@ impl App {
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
                 let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.cfg.alerts.muted.contains(&n.aumid)).cloned().collect();
+                self.st.unseen.retain(|id| self.st.notes.iter().any(|n| n.id == *id));
+                if cfg!(not(windows)) {
+                    self.st.unseen.extend(fresh.iter().map(|n| n.id));
+                }
+                self.look_at_notes();
                 for n in fresh.into_iter().rev() {
                     self.toast(n);
                 }
@@ -1928,28 +1950,6 @@ impl App {
         }
         self.dirty |= topic::NOTES;
     }
-    pub fn quiet(&self) -> bool {
-        // A program that shows a presentation, for instance, has asked for it.
-        #[cfg(not(windows))]
-        if self.run.shell && notify::INHIBITED.load(Relaxed) {
-            return true;
-        }
-        self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
-    }
-    /// Let the pill say something.
-    pub fn toast(&mut self, n: notify::Note) {
-                self.st.unseen.retain(|id| self.st.notes.iter().any(|n| n.id == *id));
-                if cfg!(not(windows)) {
-                    self.st.unseen.extend(fresh.iter().map(|n| n.id));
-                }
-                self.look_at_notes();
-        // The same thing said twice: by a program and by the phone, or as a balloon that Windows
-        // turns into a notification.
-        let text = format!("{}\n{}", n.title, n.body);
-        let again = self.said.0 == text && self.said.1.elapsed() < Duration::from_secs(4);
-        self.said = (text, Instant::now());
-        if again || self.told_by_shot(&n.aumid) {
-            return;
     /// Whoever points at the pill is reading it or about to click. What it says does not go from under them, or the
     /// click would open something else.
     fn linger(&mut self, now: Instant) {
@@ -1971,6 +1971,23 @@ impl App {
             self.dirty |= topic::PILL;
         }
     }
+    pub fn quiet(&self) -> bool {
+        // A program that shows a presentation, for instance, has asked for it.
+        #[cfg(not(windows))]
+        if self.run.shell && notify::INHIBITED.load(Relaxed) {
+            return true;
+        }
+        self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
+    }
+    /// Let the pill say something.
+    pub fn toast(&mut self, n: notify::Note) {
+        // The same thing said twice: by a program and by the phone, or as a balloon that Windows
+        // turns into a notification.
+        let text = format!("{}\n{}", n.title, n.body);
+        let again = self.said.0 == text && self.said.1.elapsed() < Duration::from_secs(4);
+        self.said = (text, Instant::now());
+        if again || self.told_by_shot(&n.aumid) {
+            return;
         }
         // The agents of T3 Code are told about by `agents`, which knows the thread.
         if self.st.cfg.alerts.agents != Agents::Off && self.st.t3().is_some_and(|a| a.id == self.st.sender(&n)) {

@@ -36,6 +36,9 @@ impl App {
         // A menu is gone once something was chosen from it.
         if at.slot == Slot::Menu {
             self.close_menu();
+            if stays(&a) {
+                self.menu_left();
+            }
         }
         match a {
             Act::None | Act::Slide(_) => {}
@@ -170,10 +173,10 @@ impl App {
             Act::Tab(t) => {
                 self.set_field(None);
                 self.st.tab = t;
+                self.look_at_notes();
                 self.dirty |= topic::VIEW;
             }
             Act::Paste(id) => self.paste(id),
-                self.look_at_notes();
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
@@ -246,10 +249,10 @@ impl App {
             Act::NotesClear => {
                 self.to.notes(notify::Cmd::Clear);
                 self.st.notes.clear();
+                self.st.unseen.clear();
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;
             }
-                self.st.unseen.clear();
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
                     if self.copy(&c.digits) {
@@ -551,10 +554,10 @@ impl App {
         if id != 0 {
             self.to.notes(notify::Cmd::Remove(id));
             self.st.notes.retain(|n| n.id != id);
+            self.st.unseen.retain(|n| *n != id);
         }
         if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) {
             self.st.toast = None;
-            self.st.unseen.retain(|n| *n != id);
         }
         self.dirty |= topic::NOTES;
     }
@@ -735,5 +738,21 @@ impl App {
         self.st.todos.retain(|t| !(t.done && t.day < today));
         let old = self.st.now - 90 * 86400;
         self.st.own.retain(|e| e.start > old);
+    }
+}
+
+/// Whether everything stays where it is when this is chosen from a menu: no window opens or comes forward.
+fn stays(a: &Act) -> bool {
+    matches!(a, Act::None | Act::Pin(_) | Act::Unpin(_) | Act::StartPin(..) | Act::HideApp(_) | Act::ResetIcon(_) | Act::Set(_) | Act::CloseApp(_) | Act::EndTask(_) | Act::EndProcess(_))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_small_changes_leave_the_keyboard_where_it_was() {
+        assert!(stays(&Act::Pin("a".into())) && stays(&Act::None) && stays(&Act::CloseApp("a".into())));
+        // These bring something else to the front, which is to have it.
+        assert!(!stays(&Act::Launch("a".into())) && !stays(&Act::Open(What::Home)) && !stays(&Act::Windows("a".into())));
     }
 }
