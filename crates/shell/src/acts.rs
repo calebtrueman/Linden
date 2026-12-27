@@ -322,8 +322,13 @@ impl App {
             Act::RemoveSpace(id) => desk::remove_space(&id),
             #[cfg(not(windows))]
             Act::Send(windows, to) => {
+                // The keyboard stays on this desktop: with the window that had it, or with the next one if that leaves.
+                let had = self.before;
                 self.close(false);
+                let leaves = |w: isize| to != desk::To::Everywhere && windows.contains(&w);
+                self.before = if leaves(had) { self.st.wins.iter().find(|w| !w.minimized && !leaves(w.hwnd)).map_or(0, |w| w.hwnd) } else { had };
                 desk::send(&windows, &to);
+                self.menu_left();
             }
 
             Act::Wifi(on) => {
@@ -818,6 +823,10 @@ impl App {
 
 /// Whether everything stays where it is when this is chosen from a menu: no window opens or comes forward.
 fn stays(a: &Act) -> bool {
+    #[cfg(not(windows))]
+    if matches!(a, Act::RemoveSpace(_)) {
+        return true;
+    }
     matches!(a, Act::None | Act::Pin(_) | Act::Unpin(_) | Act::StartPin(..) | Act::HideApp(_) | Act::ResetIcon(_) | Act::Set(_) | Act::CloseApp(_) | Act::EndTask(_) | Act::EndProcess(_))
 }
 

@@ -120,6 +120,9 @@ pub struct Shown {
     pub picker: Option<Panel>,
     /// An island under the pointer while it is being dragged, and the pointer's place.
     pub held: Option<(Island, f32)>,
+    /// The screen whose row stays where it is, because the pointer is on the number of a desktop.
+    #[cfg(not(windows))]
+    pub steady: Option<isize>,
     pub cargo: Option<Cargo>,
 }
 
@@ -339,6 +342,13 @@ impl Overlay {
                     r.x += dx;
                     *i == Island::Status || (r.x >= layout::MARGIN && r.right() <= self.ctx.w - layout::MARGIN)
                 });
+            }
+        }
+        // Another desktop has other apps, which changes the width as well. Keep its number under the pointer.
+        #[cfg(not(windows))]
+        if shown.steady == Some(self.m.id) {
+            if let Some(old) = self.surface(Slot::Bar(Island::Desktops)).map(|s| s.rect.x) {
+                layout::keep(&mut places, Island::Desktops, old, self.ctx.w);
             }
         }
         if self.alone {

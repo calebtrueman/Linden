@@ -76,6 +76,24 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     placed.into_iter().map(place).collect()
 }
 
+/// Move the row so that `who` begins at `x` again, as far as all of it stays on the screen. The button in the corner stays there.
+#[cfg(not(windows))]
+pub fn keep(row: &mut [(Island, Rect)], who: Island, x: f32, w: f32) {
+    let Some(is) = row.iter().find(|p| p.0 == who).map(|p| p.1.x) else { return };
+    let corner = |p: &&(Island, Rect)| p.0 == Island::ShowDesktop && (p.1.right() - (w - MARGIN)).abs() <= 1.0;
+    let end = row.iter().find(corner).map_or(w - MARGIN, |p| p.1.x - GAP);
+    let (mut first, mut last) = (w, 0.0f32);
+    for (_, r) in row.iter().filter(|p| !corner(p)) {
+        (first, last) = (first.min(r.x), last.max(r.right()));
+    }
+    let dx = (x - is).clamp((MARGIN - first).min(0.0), (end - last).max(0.0));
+    for p in row.iter_mut() {
+        if !corner(&&*p) {
+            p.1.x += dx;
+        }
+    }
+}
+
 /// Keep the whole row clear, even when a notification makes the pill taller.
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
@@ -145,6 +163,20 @@ mod tests {
         assert!(width > 42.0 && width <= ctx.w * 0.2);
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn the_row_can_be_held_where_it_was() {
+        let row = || vec![(Island::Status, rect(300.0, 0.0, 200.0, 40.0)), (Island::Desktops, rect(508.0, 0.0, 100.0, 40.0)), (Island::ShowDesktop, rect(980.0, 0.0, 12.0, 40.0))];
+        let held = |x: f32| {
+            let mut r = row();
+            keep(&mut r, Island::Desktops, x, 1000.0);
+            r.iter().map(|p| p.1.x).collect::<Vec<_>>()
+        };
+        assert_eq!(held(530.0), [322.0, 530.0, 980.0]);
+        // Never over the edge, nor over the button in the corner.
+        assert_eq!(held(0.0), [8.0, 216.0, 980.0]);
+        assert_eq!(held(990.0), [664.0, 872.0, 980.0]);
+    }
     #[test]
     fn neighbours_make_room_for_an_open_panel() {
         let sh = shared();
