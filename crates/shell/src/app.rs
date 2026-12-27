@@ -1189,7 +1189,7 @@ impl App {
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 let had = !self.walls.is_empty();
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
-                let accent = accent.unwrap_or(smooth_core::color::rgb(0x7aa2f7));
+                let accent = accent.unwrap_or(smooth_core::color::HOUSE);
                 let glass = had || !self.walls.is_empty();
                 if accent != st.accent || glass {
                     st.accent = accent;
@@ -2382,7 +2382,7 @@ fn palette(cfg: &Config, sys: &util::SystemLook, wall: Color) -> Palette {
 /// Before a session of Smooth begins: the programs of KDE are to wear its look from the start.
 #[cfg(not(windows))]
 pub fn dress() -> std::io::Result<()> {
-    let wall = os::clothes::last_accent().unwrap_or(smooth_core::color::rgb(0x7aa2f7));
+    let wall = os::clothes::last_accent().unwrap_or(smooth_core::color::HOUSE);
     os::clothes::dress(&palette(&Config::load(&file("config.toml")), &util::system_look(), wall))
 }
 

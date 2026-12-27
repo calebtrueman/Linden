@@ -13,6 +13,9 @@ pub const fn rgb(hex: u32) -> Color {
     Color { r: ((hex >> 16) & 255) as f32 / 255.0, g: ((hex >> 8) & 255) as f32 / 255.0, b: (hex & 255) as f32 / 255.0, a: 1.0 }
 }
 
+/// The accent while there is no picture to take one from. On Linux it is the green of a linden leaf.
+pub const HOUSE: Color = rgb(if cfg!(windows) { 0x7aa2f7 } else { 0xa9b86b });
+
 impl Color {
     pub const WHITE: Color = rgb(0xffffff);
     pub const BLACK: Color = rgb(0);
@@ -104,6 +107,10 @@ pub fn accent(rgba: &[u8]) -> Option<Color> {
 /// Same hue, in the range where it works as an accent on dark and light glass.
 pub fn vivid(c: Color) -> Color {
     let (h, s, l) = c.hsl();
+    if cfg!(not(windows)) {
+        // Calmer, so that it sits well on warm glass.
+        return readable(Color::from_hsl(h, s.clamp(0.30, 0.56), l.clamp(0.60, 0.70)));
+    }
     readable(Color::from_hsl(h, s.clamp(0.55, 0.85), l.clamp(0.58, 0.68)))
 }
 /// Same colour, only lighter where it would be lost on dark glass. A grey one stays grey.
@@ -147,6 +154,9 @@ pub struct Palette {
 
 impl Palette {
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
+        if cfg!(not(windows)) {
+            return Self::linden(dark, accent, strength);
+        }
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
         let on_accent = if accent.contrast(rgb(0x101014)) >= accent.contrast(Color::WHITE) { rgb(0x101014) } else { Color::WHITE };
@@ -205,6 +215,69 @@ impl Palette {
     }
 }
 
+impl Palette {
+    /// Bark and ivory, or linen and ink. The surfaces stay warm whatever the accent is, and the glass lets through only so
+    /// much that everything written on it can be read, whatever is behind it.
+    fn linden(dark: bool, accent: Color, strength: f32) -> Self {
+        let strength = 0.70 + 0.28 * strength.clamp(0.3, 0.95);
+        let lower = (strength + 0.03).min(0.97);
+        let ink = rgb(0x1d1812);
+        if dark {
+            let ivory = rgb(0xf5efe5);
+            // A card on glass before a white window is as light as it gets.
+            let mut accent = accent;
+            while accent.contrast(rgb(0x423e38)) < 3.2 {
+                accent = accent.mix(ivory, 0.08);
+            }
+            return Self {
+                dark,
+                text: ivory,
+                dim: ivory.alpha(0.76),
+                faint: ivory.alpha(0.62),
+                card: ivory.alpha(0.055),
+                track: ivory.alpha(0.12),
+                well: ivory.alpha(0.055),
+                raised: ivory.alpha(0.15),
+                glow: ivory.alpha(0.06),
+                line: ivory.alpha(0.09),
+                accent,
+                on_accent: if accent.contrast(ink) >= accent.contrast(ivory) { ink } else { ivory },
+                tint: (Color::from_hsl(32.0, 0.13, 0.095).alpha(strength), Color::from_hsl(30.0, 0.15, 0.07).alpha(lower)),
+                solid: Color::from_hsl(32.0, 0.12, 0.09),
+                rim: ivory.alpha(0.13),
+                good: rgb(0x94c08a),
+                warn: rgb(0xe5b454),
+                bad: rgb(0xee8e80),
+            };
+        }
+        let (linen, lower_linen) = (Color::from_hsl(41.0, 0.55, 0.955), Color::from_hsl(39.0, 0.42, 0.925));
+        let mut accent = accent;
+        while accent.contrast(lower_linen) < 4.6 {
+            accent = accent.mix(ink, 0.06);
+        }
+        Self {
+            dark,
+            text: ink,
+            dim: ink.alpha(0.78),
+            faint: ink.alpha(0.68),
+            card: Color::WHITE.alpha(0.5),
+            track: ink.alpha(0.10),
+            well: ink.alpha(0.055),
+            raised: Color::WHITE.alpha(0.9),
+            glow: ink.alpha(0.045),
+            line: ink.alpha(0.10),
+            accent,
+            on_accent: Color::WHITE,
+            tint: (linen.alpha(strength), lower_linen.alpha(lower)),
+            solid: Color::from_hsl(40.0, 0.45, 0.94),
+            rim: Color::WHITE.alpha(0.7),
+            good: rgb(0x3b7040),
+            warn: rgb(0x8c5208),
+            bad: rgb(0xaf3529),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,6 +313,27 @@ mod tests {
                 let p = Palette::new(dark, vivid(Color::from_hsl(h as f32, 0.9, 0.4)), 0.7);
                 assert!(p.text.contrast(p.solid) > 7.0);
                 assert!(p.on_accent.contrast(p.accent) > 3.0, "hue {h} dark {dark}: {}", p.on_accent.contrast(p.accent));
+            }
+        }
+    }
+    #[test]
+    #[cfg(not(windows))]
+    fn text_on_glass_is_readable_whatever_is_behind_it() {
+        let on = |below: Color, c: Color| below.mix(c.alpha(1.0), c.a).alpha(1.0);
+        for dark in [true, false] {
+            for h in (0..360).step_by(30) {
+                let p = Palette::new(dark, vivid(Color::from_hsl(h as f32, 0.9, 0.5)), 0.62);
+                for behind in [0x000000, 0x404040, 0x808080, 0xc0c0c0, 0xffffff] {
+                    for glass in [p.tint.0, p.tint.1] {
+                        let glass = on(rgb(behind), glass);
+                        for (name, place) in [("glass", glass), ("card", on(glass, p.card)), ("well", on(glass, p.well))] {
+                            for (what, c, least) in [("text", p.text, 7.0), ("dim", p.dim, 4.5), ("faint", p.faint, 4.5), ("bad", p.bad, 3.0), ("warn", p.warn, 3.0), ("accent", p.accent, 3.0)] {
+                                let k = on(place, c).contrast(place);
+                                assert!(k >= least, "{what} on {name}, dark {dark}, hue {h}, behind {behind:06x}: {k}");
+                            }
+                        }
+                    }
+                }
             }
         }
     }

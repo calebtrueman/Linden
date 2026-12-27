@@ -117,7 +117,7 @@ fn on(below: Color, c: Color) -> Color {
 }
 /// All colours for the programs around.
 pub fn colours(p: &Palette) -> Lines {
-    let (h, _, _) = p.accent.hsl();
+    let (h, _, _) = p.solid.hsl();
     // The surfaces go from the bottom of a list up to a button.
     let level = |d: f32, l: f32| if p.dark { Color::from_hsl(h, 0.11, d) } else { Color::from_hsl(h, 0.20, l) };
     let window = level(0.09, 0.95);

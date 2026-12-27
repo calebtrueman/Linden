@@ -242,6 +242,10 @@ impl Overlay {
         Ok(o)
     }
     fn shadow(st: &State) -> f32 {
+        if cfg!(not(windows)) {
+            // Enough to lift the glass off the picture, not a frame of its own.
+            return if st.pal.dark { 0.5 } else { 0.3 };
+        }
         if st.pal.dark {
             1.0
         } else {
