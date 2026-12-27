@@ -130,25 +130,44 @@ impl Sampler {
         let mut by_exe: HashMap<String, (f32, u64)> = HashMap::new();
         let mut seen = HashMap::with_capacity(self.per_process.len());
         for pid in std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|f| f.file_name().to_str()?.parse::<u32>().ok()) {
-            // Others than one's own programs do not say what they are.
-            let Some(exe) = crate::util::process_path(pid) else { continue };
             let stat = read(&format!("/proc/{pid}/stat"));
+            // Those of the system and of other users do not say which file they are, but what they are called.
+            let Some(exe) = crate::util::process_path(pid).or_else(|| called(&stat)) else { continue };
             let Some((started, used)) = times(&stat) else { continue };
             let mem = read(&format!("/proc/{pid}/statm")).split_whitespace().take(3).filter_map(|v| v.parse::<u64>().ok()).collect::<Vec<_>>();
             // Without what is shared with others.
             let mem = mem.get(1).unwrap_or(&0).saturating_sub(*mem.get(2).unwrap_or(&0)) * page;
             let e = by_exe.entry(exe).or_default();
-            e.0 += process_cpu(self.per_process.get(&pid).copied(), started, used, dt);
+            // What was not there at the last look has done all of its work since then.
+            let was = self.per_process.get(&pid).copied().filter(|w| w.0 == started).or_else(|| (!self.per_process.is_empty()).then_some((started, 0)));
+            e.0 += process_cpu(was, started, used, dt);
             e.1 += mem;
             seen.insert(pid, (started, used));
         }
         self.per_process = seen;
         self.process_total = total;
         self.top_at = Some(now);
+        together(&mut by_exe);
         let mut v: Vec<Process> = by_exe.into_iter().map(|(exe, (cpu, memory))| Process { exe, cpu, memory }).collect();
         v.sort_by(|a, b| if by_memory { b.memory.cmp(&a.memory) } else { b.cpu.total_cmp(&a.cpu).then(b.memory.cmp(&a.memory)) });
         v.truncate(n);
         v
+    }
+}
+/// The name of a process. Those of the kernel have a number behind it: `kworker/3:1`.
+fn called(stat: &str) -> Option<String> {
+    let name = stat.get(stat.find('(')? + 1..stat.rfind(')')?)?;
+    name.split('/').next().filter(|n| !n.is_empty()).map(String::from)
+}
+/// A program that runs for the user and for the system as well is one line, not two of the same name.
+fn together(all: &mut HashMap<String, (f32, u64)>) {
+    let names: Vec<String> = all.keys().filter(|k| !k.contains('/')).cloned().collect();
+    for n in names {
+        let Some(path) = all.keys().find(|k| k.rsplit_once('/').is_some_and(|p| p.1 == n)).cloned() else { continue };
+        if let (Some(a), Some(b)) = (all.remove(&n), all.get_mut(&path)) {
+            b.0 += a.0;
+            b.1 += a.1;
+        }
     }
 }
 /// When a process was started, and the time it has used. Its name may contain anything, even brackets.
@@ -235,6 +254,15 @@ mod tests {
     fn only_real_disks_count_and_only_once() {
         let m = "/dev/sda3 /home btrfs rw 0 0\n/dev/sda3 / btrfs rw 0 0\nproc /proc proc rw 0 0\n/dev/sda1 /boot/efi vfat rw 0 0\n/dev/sdb1 /run/media/me/My\\040Disk ext4 rw 0 0\n/dev/loop1 /snap/x squashfs ro 0 0\n";
         assert_eq!(mounted(m), [("/dev/sda3".to_string(), "/".to_string()), ("/dev/sdb1".into(), "/run/media/me/My Disk".into())]);
+    }
+    #[test]
+    fn programs_of_the_system_have_a_name_and_one_line() {
+        assert_eq!(called("12 (a (b) c) S 1"), Some("a (b) c".into()));
+        assert_eq!(called("7 (kworker/3:1) I 2"), Some("kworker".into()));
+        let mut all = HashMap::from([("/usr/bin/bash".to_string(), (0.1, 5)), ("bash".into(), (0.2, 7)), ("rustc".into(), (0.5, 9))]);
+        together(&mut all);
+        assert_eq!(all.len(), 2);
+        assert_eq!((all["/usr/bin/bash"].1, all["rustc"].1), (12, 9));
     }
     #[test]
     fn a_reused_number_is_another_process() {

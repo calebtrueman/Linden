@@ -701,6 +701,9 @@ impl State {
         if let Some(a) = self.app(id) {
             return a.name.clone();
         }
+        if cfg!(not(windows)) && id.ends_with("/smooth") {
+            return smooth_core::brand::NAME.into();
+        }
         self.names.get(id).cloned().unwrap_or_else(|| os::util::file_stem(id))
     }
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
