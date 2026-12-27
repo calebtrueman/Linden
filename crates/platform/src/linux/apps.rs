@@ -13,6 +13,8 @@ pub struct App {
     /// The name of its desktop entry, `org.kde.konsole.desktop`; a `steam:` link for games.
     pub id: String,
     pub name: String,
+    /// What else it can be found by: what it is, words of its entry, and the name of its program.
+    pub words: Vec<String>,
     /// The program behind it.
     pub target: String,
     /// The folder of a game.
@@ -30,7 +32,8 @@ fn app(e: &Desktop) -> App {
     let target = which(&program).map(|p| p.canonicalize().unwrap_or(p).to_string_lossy().into_owned()).unwrap_or_default();
     // A program that starts many others says nothing about this one.
     let target = if entries::vague(&program) { String::new() } else { target };
-    App { id: e.id.clone(), name: if e.id == crate::APP_ID { smooth_core::brand::NAME.into() } else { e.name.clone() }, target, place: String::new(), remove: Remove::Package(e.id.clone()) }
+    let words = std::iter::once(&e.kind).chain(&e.words).cloned().chain([crate::util::file_stem(&target)]).filter(|w| !w.is_empty()).collect();
+    App { id: e.id.clone(), name: if e.id == crate::APP_ID { smooth_core::brand::NAME.into() } else { e.name.clone() }, words, target, place: String::new(), remove: Remove::Package(e.id.clone()) }
 }
 /// Whether an entry is still in the list.
 pub fn listed(e: &Entry) -> bool {
@@ -104,7 +107,7 @@ pub fn steam() -> Vec<App> {
             if id.is_empty() || name.is_empty() || tool || out.iter().any(|a| a.id.ends_with(&format!("/{id}"))) {
                 continue;
             }
-            out.push(App { id: format!("{STEAM}{id}"), name, target: String::new(), place: lib.join("common").join(dir).to_string_lossy().into_owned(), remove: Remove::Steam(id) });
+            out.push(App { id: format!("{STEAM}{id}"), name, words: vec![], target: String::new(), place: lib.join("common").join(dir).to_string_lossy().into_owned(), remove: Remove::Steam(id) });
         }
     }
     out

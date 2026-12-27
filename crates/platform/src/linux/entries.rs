@@ -11,6 +11,9 @@ pub struct Entry {
     pub id: String,
     pub file: PathBuf,
     pub name: String,
+    /// What it is, `Web Browser`, and what else people may call it.
+    pub kind: String,
+    pub words: Vec<String>,
     pub icon: String,
     pub exec: String,
     pub dir: String,
@@ -98,6 +101,8 @@ fn parse(id: &str, file: &Path, text: &str, lang: &Local) -> Option<Entry> {
         id: id.into(),
         file: file.into(),
         name: local("Name"),
+        kind: local("GenericName"),
+        words: local("Keywords").split(';').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect(),
         icon: local("Icon"),
         exec: get("Exec"),
         dir: get("Path"),
