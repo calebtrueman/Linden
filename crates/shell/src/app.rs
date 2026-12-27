@@ -1,5 +1,6 @@
 //! The program: one thread that waits, hears what happened, changes the state and repaints
 //! what the change touched. Between events it sleeps.
+use crate::clips::LINGER;
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
 use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
@@ -591,6 +592,7 @@ impl App {
             }
             Tick::Pill => {
                 let now = Instant::now();
+                self.linger(now);
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
                     self.st.toast = None;
                 }
@@ -1146,9 +1148,11 @@ impl App {
             }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q {
+                    let before = st.results.clone();
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
                     st.results.extend(v.iter().map(crate::search::file_hit));
                     crate::search::sort(&mut st.results);
+                    crate::search::hold(&before, st.selected, &mut st.results);
                     self.dirty |= topic::SEARCH;
                 }
             }
@@ -1450,7 +1454,9 @@ impl App {
         if q.trim().is_empty() {
             return;
         }
-        self.st.results = crate::search::refresh(&self.st, &q, &self.st.results);
+        let mut now = crate::search::refresh(&self.st, &q, &self.st.results);
+        crate::search::hold(&self.st.results, self.st.selected, &mut now);
+        self.st.results = now;
         self.st.selected = self.st.selected.min(self.st.results.len().saturating_sub(1));
     }
 
@@ -1798,6 +1804,10 @@ impl App {
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
+                if !self.st.unseen.is_empty() && self.st.cfg.home.notifications {
+                    self.st.tab = Tab::Notes;
+                }
+                self.look_at_notes();
             }
             What::Calendar => {
                 self.st.now = util::local_now();
@@ -1878,12 +1888,27 @@ impl App {
         }
         let _ = self.to.audio.send(audio::Cmd::Watch(false));
         self.focus = None;
-        self.soft = false;
+        let soft = std::mem::take(&mut self.soft);
         self.switch_cursor = None;
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);
+        if back {
+            self.hand_back();
+        }
+        // What opened by pointing never had the keyboard. A menu may be why it is with us, and has to give it back.
+        if !soft || cfg!(windows) {
+            self.before = 0;
+        }
+        if self.game {
+            if let Some(screen) = self.screen(p.monitor) {
+                screen.vanish(true);
+            }
+        }
+    }
+    /// The keyboard goes to the window that had it before us.
+    fn hand_back(&mut self) {
         let mine = wins::foreground();
-        if back && self.before != 0 && self.screens.iter().any(|s| s.input == mine) {
+        if self.before != 0 && self.screens.iter().any(|s| s.input == mine) {
             // The window that was in front may be the one that was just closed.
             let next = Some(self.before).filter(|w| wins::exists(*w)).or_else(|| self.st.wins.iter().find(|w| !w.minimized && wins::exists(w.hwnd)).map(|w| w.hwnd));
             if let Some(w) = next {
@@ -1891,10 +1916,12 @@ impl App {
             }
         }
         self.before = 0;
-        if self.game {
-            if let Some(screen) = self.screen(p.monitor) {
-                screen.vanish(true);
-            }
+    }
+    /// A menu that was open by itself is gone, and nothing has come of it that takes the keyboard. Without this it
+    /// would stay with us, and what is typed next would be lost.
+    pub fn menu_left(&mut self) {
+        if cfg!(not(windows)) && self.shown.panel.is_none() && self.shown.menu.is_none() {
+            self.hand_back();
         }
     }
     pub fn forget_password(&mut self) {
@@ -1944,12 +1971,38 @@ impl App {
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
                 let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.cfg.alerts.muted.contains(&n.aumid)).cloned().collect();
+                self.st.unseen.retain(|id| self.st.notes.iter().any(|n| n.id == *id));
+                if cfg!(not(windows)) {
+                    self.st.unseen.extend(fresh.iter().map(|n| n.id));
+                }
+                self.look_at_notes();
                 for n in fresh.into_iter().rev() {
                     self.toast(n);
                 }
             }
         }
         self.dirty |= topic::NOTES;
+    }
+    /// Whoever points at the pill is reading it or about to click. What it says does not go from under them, or the
+    /// click would open something else.
+    fn linger(&mut self, now: Instant) {
+        if cfg!(windows) || !matches!(self.hover, Some((_, Slot::Bar(Island::Pill), _))) {
+            return;
+        }
+        // What the desktop itself says for a moment, such as the brightness, asks for no click.
+        if let Some(t) = self.st.toast.as_mut().filter(|t| t.until <= now && !(t.note.id == 0 && t.to == To::Sender)) {
+            t.until = now + LINGER;
+        }
+        if let Some(c) = self.st.code.as_mut().filter(|c| c.until <= now && !c.copied) {
+            c.until = now + LINGER;
+        }
+    }
+    /// The notifications are on show, so none of them is news any more.
+    pub fn look_at_notes(&mut self) {
+        if !self.st.unseen.is_empty() && self.panel() == Some(&What::Home) && crate::views::home::tab(&self.st) == Some(Tab::Notes) {
+            self.st.unseen.clear();
+            self.dirty |= topic::PILL;
+        }
     }
     pub fn quiet(&self) -> bool {
         // A program that shows a presentation, for instance, has asked for it.

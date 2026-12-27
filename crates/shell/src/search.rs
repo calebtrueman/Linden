@@ -33,6 +33,36 @@ const PAGES: &[(&str, &str, char)] = &[
     ("About this PC", "ms-settings:about", g::INFO),
 ];
 
+/// What people type who know a command by another name. The same in every language, as in a terminal.
+#[cfg(not(windows))]
+const ALSO: &[(&str, &[&str])] = &[
+    ("Restart", &["reboot"]),
+    ("Shut down", &["power off", "poweroff", "shutdown"]),
+    ("Sign out", &["log out", "logout", "log off"]),
+    ("Sleep", &["suspend"]),
+    ("Screenshot", &["print screen", "snip"]),
+    ("Task Manager", &["system monitor", "processes"]),
+    ("Colour picker", &["color picker"]),
+    ("Clipboard", &["paste history"]),
+    ("Focus", &["pomodoro"]),
+    ("Display", &["resolution", "monitor", "brightness"]),
+    ("Sound", &["audio", "volume", "microphone"]),
+    ("Wallpaper", &["background"]),
+    ("Colours", &["theme", "colors", "dark mode"]),
+    ("Power and sleep", &["battery"]),
+    ("Wi-Fi", &["wifi", "wireless"]),
+    ("Printers and scanners", &["printing"]),
+];
+#[cfg(not(windows))]
+fn also(q: &str, name: &str) -> Option<i32> {
+    let (_, words) = ALSO.iter().find(|a| a.0 == name)?;
+    search::by_words(q, words).map(|f| f.0)
+}
+#[cfg(windows)]
+fn also(_: &str, _: &str) -> Option<i32> {
+    None
+}
+
 fn hit(title: &str, sub: &str, icon: IconRef, kind: &'static str, act: Act, score: i32) -> Hit {
     Hit { title: title.into(), sub: sub.into(), icon, act, kind, more: vec![], score }
 }
@@ -115,13 +145,22 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
     for a in &st.apps {
-        if let Some(s) = search::score(q, &a.name) {
-            // Something already open or pinned is more likely to be meant.
-            let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
+        // Something already open or pinned is more likely to be meant.
+        let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
+        let named = search::score(q, &a.name);
+        #[cfg(not(windows))]
+        if let Some((s, word)) = search::by_words(q, &a.words).filter(|w| named.is_none_or(|n| n < w.0)) {
+            let mut h = app_hit(st, &a.id, s + known);
+            // So that it is clear why it is there.
+            h.sub = word.into();
+            v.push(h);
+            continue;
+        }
+        if let Some(s) = named {
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
+    let commands: [(&'static str, char, Act); 14] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -135,12 +174,13 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Colour picker", g::PICKER, Act::ColorPicker),
         ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
         ("Weather", g::SUN, Act::Open(What::Weather)),
+        ("Calendar", g::CALENDAR, Act::Open(What::Calendar)),
     ];
     for (name, glyph, act) in commands {
-        if name == "Weather" && st.weather.is_none() {
+        if name == "Weather" && st.weather.is_none() || name == "Calendar" && cfg!(windows) {
             continue;
         }
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)).max(also(q, name)) {
             v.push(hit(tr(name), smooth_core::brand::NAME, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
         }
     }
@@ -157,7 +197,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
     }
     for (name, url, glyph) in PAGES {
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)).max(also(q, name)) {
             // Some are only on Windows, and some come with programs that may not be installed.
             #[cfg(not(windows))]
             if !crate::views::system::opens(url) {
@@ -184,6 +224,15 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
 }
 pub fn sort(v: &mut [Hit]) {
     v.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.len().cmp(&b.title.len())));
+}
+/// Results that come late do not move the one that was chosen, or Enter would open another. It keeps its row; at the
+/// top nothing has been chosen yet, and the best one goes there.
+pub fn hold(before: &[Hit], at: usize, now: &mut Vec<Hit>) {
+    let Some(h) = before.get(at).filter(|_| at > 0 && cfg!(not(windows))) else { return };
+    if let Some(i) = now.iter().position(|n| (n.kind, &n.title, &n.sub) == (h.kind, &h.title, &h.sub)) {
+        let h = now.remove(i);
+        now.insert(at.min(now.len()), h);
+    }
 }
 /// Recompute search results after the app list changed, keeping file hits that arrived earlier.
 pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
@@ -264,6 +313,42 @@ mod tests {
         assert!(all.len() > 300);
         let missing: Vec<_> = all.iter().filter(|t| !smooth_core::i18n::known(t)).collect();
         assert!(missing.is_empty(), "{missing:?}");
+    }
+    #[cfg(not(windows))]
+    #[test]
+    fn things_are_found_by_what_they_are() {
+        let mut st = state();
+        let app = |name: &str, words: &[&str]| smooth_platform::apps::App { id: name.to_lowercase(), name: name.into(), words: words.iter().map(|w| w.to_string()).collect(), ..Default::default() };
+        st.apps.extend([app("Konsole", &["Terminal", "command line"]), app("Firefox", &["Web Browser", "internet"])]);
+        let first = |q: &str| results(&st, q)[0].clone();
+        assert_eq!((first("terminal").title.as_str(), first("terminal").sub.as_str()), ("Konsole", "Terminal"));
+        assert_eq!(first("browser").title, "Firefox");
+        // Its own name says enough.
+        assert_eq!((first("konsole").title.as_str(), first("konsole").sub.as_str()), ("Konsole", ""));
+        assert_eq!(first("reboot").title, "Restart");
+        assert_eq!(first("logout").title, "Sign out");
+        assert_eq!(first("calendar").title, "Calendar");
+        // One word must not be enough to turn the computer off when it can mean something else.
+        assert!(!matches!(first("power").act, Act::Session(_)));
+    }
+    #[cfg(not(windows))]
+    #[test]
+    fn late_results_leave_the_chosen_one_alone() {
+        let named = |t: &str, score| hit(t, "", IconRef::Glyph(g::GLOBE), "App", Act::None, score);
+        let titles = |v: &[Hit]| v.iter().map(|h| h.title.clone()).collect::<Vec<_>>();
+        let before = vec![named("a", 900), named("b", 50), named("c", 40)];
+        let late = vec![named("a", 900), named("x", 60), named("y", 60), named("b", 50), named("c", 40)];
+        let mut now = late.clone();
+        hold(&before, 1, &mut now);
+        assert_eq!(titles(&now), ["a", "b", "x", "y", "c"]);
+        // Nothing was chosen yet.
+        now = late.clone();
+        hold(&before, 0, &mut now);
+        assert_eq!(titles(&now), titles(&late));
+        // It is gone.
+        now = vec![named("a", 900)];
+        hold(&before, 2, &mut now);
+        assert_eq!(titles(&now), ["a"]);
     }
     #[test]
     fn the_web_is_always_an_option() {

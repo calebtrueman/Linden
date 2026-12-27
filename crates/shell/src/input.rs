@@ -1,7 +1,7 @@
 //! The mouse and the keyboard.
 use crate::acts::At;
 use crate::app::{App, Tick};
-use crate::overlay::{Cargo, Panel, Side, Slot};
+use crate::overlay::{in_the_middle, Cargo, Panel, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke};
 use crate::ui::Role;
@@ -350,14 +350,22 @@ impl App {
         let hit = self.screens[n].hit(&self.st, x, y);
         if self.shown.menu.is_some() && !matches!(hit, Some((Slot::Menu, _))) {
             self.close_menu();
-            // The menu was in the way of whatever is under it: this click only closed it.
-            return;
+            // The menu was in the way of whatever is under it: this click only closed it. The bar is beside it, and there
+            // one click goes from one thing to the next.
+            if cfg!(windows) || !matches!(hit, Some((Slot::Bar(_), _))) {
+                return;
+            }
+            self.point(n, Some((x, y)));
         }
         let Some((slot, place)) = hit else { return };
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
                 self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
+            } else if self.is_island(n, slot) && self.st.cfg.bar.floating_panels && !self.panel().is_some_and(in_the_middle) {
+                // The bar is elsewhere for a panel that floats, and a click elsewhere closes it.
+                self.close(true);
+                self.menu_left();
             } else {
                 self.set_field(self.home_field());
             }
@@ -827,7 +835,10 @@ impl App {
         let menu = self.shown.menu.is_some();
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
-            VK_ESCAPE if menu => return self.close_menu(),
+            VK_ESCAPE if menu => {
+                self.close_menu();
+                return self.menu_left();
+            }
             VK_ESCAPE => {
                 match self.st.field {
                     Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips) => {
@@ -876,6 +887,7 @@ impl App {
                 self.key_used = true;
                 return self.press_focus(false);
             }
+            _ if !menu && self.page_key(k) => return,
             VK_APPS | VK_F10 if (k == VK_APPS || shift) && !menu => return self.press_focus(true),
             _ => {}
         }
@@ -895,6 +907,16 @@ impl App {
             VK_DOWN => self.go(0.0, 1.0),
             _ => {}
         }
+    }
+    /// Through a long page without a mouse; `false` when there is nothing to scroll.
+    fn page_key(&mut self, k: VIRTUAL_KEY) -> bool {
+        let (Some(by), Some((n, slot))) = (leap(k, self.st.field.is_some()), self.front()) else { return false };
+        let done = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
+            let Some((seen, _)) = s.page.out.body else { return false };
+            let what = s.what.clone();
+            s.page.scroll(cx, &what, by * seen.h).unwrap_or(false)
+        });
+        done.unwrap_or(false)
     }
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
@@ -1356,6 +1378,18 @@ fn answer(open: Option<(&What, isize)>, key: &What, here: isize, any: bool) -> A
     }
 }
 
+/// How many times the height of what is seen a key scrolls. `writing`: some of them belong to the text.
+fn leap(k: VIRTUAL_KEY, writing: bool) -> Option<f32> {
+    match k {
+        _ if cfg!(windows) => None,
+        VK_PRIOR => Some(-0.85),
+        VK_NEXT => Some(0.85),
+        // To the very end, however far that is.
+        VK_HOME if !writing => Some(-1000.0),
+        VK_END if !writing => Some(1000.0),
+        _ => None,
+    }
+}
 fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
     match *origin {
         Some(start) if (at.0 - start.0).abs().max((at.1 - start.1).abs()) <= 4 => false,
@@ -1390,6 +1424,14 @@ mod tests {
         assert_eq!(answer(Some((&home, 1)), &start, 2, true), Answer::Move);
         assert_eq!(answer(Some((&start, 1)), &clips, 1, false), Answer::Open);
         assert_eq!(answer(Some((&clips, 1)), &clips, 2, false), Answer::Move);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn long_pages_scroll_by_the_page() {
+        assert_eq!((leap(VK_PRIOR, true), leap(VK_NEXT, true)), (Some(-0.85), Some(0.85)));
+        assert!(leap(VK_END, false).is_some() && leap(VK_END, true).is_none() && leap(VK_HOME, true).is_none());
+        assert_eq!(leap(VK_DOWN, false), None);
     }
 
     #[test]

@@ -35,6 +35,17 @@ pub fn score(query: &str, name: &str) -> Option<i32> {
     any.then_some(total - (low.len() as i32) / 4)
 }
 
+/// What a thing is found by besides its name: how good, and by which of its words. It comes after everything that
+/// is called that, and only the beginnings of words count, since there are many of them.
+pub fn by_words<'a, S: AsRef<str>>(query: &str, words: &'a [S]) -> Option<(i32, &'a str)> {
+    if query.trim().chars().count() < 3 {
+        return None;
+    }
+    let found = words.iter().filter_map(|w| Some((score(query, w.as_ref())?, w.as_ref())));
+    // The first of those that are as good.
+    found.filter(|f| f.0 >= 500).rev().max_by_key(|f| f.0).map(|(s, w)| (s.min(1100) / 2, w))
+}
+
 fn word_score(q: &[char], low: &[char], start: &dyn Fn(usize) -> bool) -> Option<i32> {
     let n = q.len();
     if n > low.len() {
@@ -138,6 +149,17 @@ mod tests {
         assert_eq!(best("qqq", &apps), None);
         assert_eq!(best("", &apps), None);
         assert!(score("steam", "Steam") > score("steam", "Steam Support Center"));
+    }
+    #[test]
+    fn other_words_count_less_than_names() {
+        let words = ["Web Browser", "internet", "firefox"];
+        assert_eq!(by_words("browser", &words).unwrap().1, "Web Browser");
+        assert_eq!(by_words("inter", &words).unwrap().1, "internet");
+        // Neither the middle of a word nor two letters.
+        assert_eq!((by_words("rows", &words), by_words("in", &words)), (None, None));
+        // A name that begins with it comes first, one that only has its letters somewhere does not.
+        let word = by_words("browser", &words).unwrap().0;
+        assert!(score("browser", "Browser Tools").unwrap() > word && score("brwsr", "Browser Tools").unwrap() < word);
     }
     #[test]
     fn accents_need_not_be_typed() {

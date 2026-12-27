@@ -102,6 +102,7 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Pill if news(st) > 0 => format!("{}: {}", tr("Notifications"), news(st)),
         _ => String::new(),
     }
 }
@@ -556,6 +557,13 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
+/// How many notifications nobody has looked at, unless the pill has something else to say at the moment.
+fn news(st: &State) -> usize {
+    match st.pill() {
+        Pill::Idle | Pill::Timer | Pill::Media | Pill::Next(..) | Pill::Agents if st.cfg.home.notifications => st.unseen.len(),
+        _ => 0,
+    }
+}
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
@@ -741,6 +749,13 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(18.0);
         }
     }
+    let n = news(st);
+    if n > 0 {
+        f.icon(g::BELL, 13.0, c.accent);
+        f.gap(5.0);
+        f.text(&n.to_string(), 12.5, 600, c.text);
+        f.gap(17.0);
+    }
 }
 
 /// `482913` → `482 913`.
@@ -782,6 +797,21 @@ pub fn code(ui: &mut Ui) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    #[test]
+    fn the_pill_tells_of_missed_notifications() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        assert_eq!(news(&st), 0);
+        st.unseen = vec![3, 4];
+        assert_eq!(news(&st), 2);
+        // The volume is there for a moment only, and has the pill to itself.
+        st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(9));
+        assert_eq!(news(&st), 0);
+        st.volume_until = None;
+        st.cfg.home.notifications = false;
+        assert_eq!(news(&st), 0);
+    }
     #[test]
     fn show_desktop_is_a_button_without_a_panel() {
         use super::*;
