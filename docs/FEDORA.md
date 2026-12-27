@@ -43,6 +43,11 @@ Windows, where they grow out of the bar. The clock opens a calendar of its own; 
 **Two typefaces**: headings are in Fraunces, everything else is in Inter, in the programs of KDE as well. Headings with letters that our
 Fraunces does not have, such as Polish or Cyrillic ones, stay in Inter. A typeface of your own under *Settings → Appearance* replaces both.
 
+**One look**: ivory on bark, or ink on linen, whatever the accent is. Text has seven sizes (11, 12, 13, 15, 20, 28 and 40), and what a view asks
+for goes to the nearest one (`compose/linux/painter.rs`). The glass is less see-through than on Windows, so that everything on it can be read in
+front of any picture; a test holds that at 4.5 to 1 (`shapes/color.rs`). *Tint* in the settings still changes how much shows through. Without a
+picture to take the accent from, it is the green of a linden leaf, which is also the mark.
+
 **All programs look like Smooth** in this session. Those of KDE wear its colours, light or dark and with the accent of the moment,
 and every window that leaves its frame to the desktop gets one with round corners and quiet buttons. The colours follow at once
 when you change them in the settings of Smooth. What you had chosen in Plasma is written down before
