@@ -153,6 +153,10 @@ pub fn icon(id: &str, px: i32) -> Option<Pixels> {
     if !p.exists() {
         return None;
     }
+    // A program of the system that is no app. Its first letter says more than the sign for any file there is.
+    if ["/usr/", "/opt/"].iter().any(|d| id.starts_with(d)) && ext(p).is_empty() {
+        return entries::icon(&p.file_name()?.to_string_lossy(), px, None).map(image::trim);
+    }
     if picture(p) {
         if let Ok(i) = image::load(id, px) {
             return Some(i);

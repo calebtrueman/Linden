@@ -150,7 +150,7 @@ type When = Option<std::time::SystemTime>;
 fn when(f: &str) -> When {
     std::fs::metadata(f).and_then(|m| m.modified()).ok()
 }
-/// The picture as it is in the file; nothing for a plain colour. Reading a big one takes seconds, and more than
+/// The picture, at least as big as the biggest screen if the file has that much; nothing for a plain colour. Reading a big one takes seconds, and more than
 /// one asks for it at the same time.
 pub fn whole(p: &Picture) -> Option<Arc<Pixels>> {
     static LAST: Mutex<Option<(String, When, Arc<Pixels>)>> = Mutex::new(None);
@@ -159,7 +159,9 @@ pub fn whole(p: &Picture) -> Option<Arc<Pixels>> {
     if let Some(l) = last.as_ref().filter(|l| l.0 == *f && l.1 == when(f)) {
         return Some(l.2.clone());
     }
-    let i = Arc::new(load(f, 0).ok()?);
+    // Glass needs `MIDDLING`, even next to a tiny screen.
+    let (w, h) = desk::monitors().iter().fold((MIDDLING, MIDDLING * 9 / 16), |s, m| (s.0.max(m.w as u32), s.1.max(m.h as u32)));
+    let i = Arc::new(crate::image::load_for(f, w, h).ok()?);
     *last = Some((f.clone(), when(f), i.clone()));
     drop(last);
     crate::util::thread("wallpaper", || {
@@ -199,6 +201,7 @@ pub fn small(path: &str) -> Option<Pixels> {
         return Some(p);
     }
     let p = load(path, 280).ok()?;
+    crate::util::give_back();
     if let Ok(b) = crate::image::png(&p) {
         let _ = std::fs::create_dir_all(at.parent()?);
         let _ = smooth_core::store::write_atomic(&at, &b);

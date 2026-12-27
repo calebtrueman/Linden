@@ -50,10 +50,8 @@ pub(crate) fn svg(bytes: &[u8], px: u32) -> Option<Pixels> {
     let bgra = m.data().as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
     Some(Pixels { w, h, bgra })
 }
-fn jxl(bytes: &[u8], max: u32) -> Option<Pixels> {
-    // Small ones are read several at a time, a big one is waited for.
-    let cores = if max == 0 || max > 1024 { std::thread::available_parallelism().map_or(1, |n| n.get()) } else { 1 };
-    if let Some(p) = crate::jxl::read(bytes, cores) {
+fn jxl(bytes: &[u8], cores: usize, by: &dyn Fn(u32, u32) -> u32) -> Option<Pixels> {
+    if let Some(p) = crate::jxl::read(bytes, cores, by) {
         return Some(p);
     }
     let i = jxl_oxide::JxlImage::builder().read(Cursor::new(bytes)).ok()?;
@@ -75,13 +73,29 @@ fn jxl(bytes: &[u8], max: u32) -> Option<Pixels> {
 pub fn load(path: &str, max: u32) -> Result<Pixels> {
     decode(&std::fs::read(path).map_err(bad)?, max)
 }
+/// A picture that has to cover `w`×`h` and may be bigger, but not without need.
+pub(crate) fn load_for(path: &str, w: u32, h: u32) -> Result<Pixels> {
+    decode_by(&std::fs::read(path).map_err(bad)?, 0, &|pw, ph| (pw / w.max(1)).min(ph / h.max(1)))
+}
 pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
+    // The rest of the way is done from twice the size, or the edges of the squares would show.
+    decode_by(bytes, max, &|w, h| if max == 0 { 1 } else { w.max(h) / (2 * max) })
+}
+/// `by`: how many points of a picture of this size may become one while it is read.
+fn decode_by(bytes: &[u8], max: u32, by: &dyn Fn(u32, u32) -> u32) -> Result<Pixels> {
     if bytes.starts_with(&[0xff, 0x0a]) || bytes.starts_with(b"\0\0\0\x0cJXL ") {
-        return jxl(bytes, max).map(|p| sized(p, max)).ok_or_else(|| Error::new("not a JPEG XL picture"));
+        // Small ones are read several at a time, a big one is waited for.
+        let cores = if max == 0 || max > 1024 { std::thread::available_parallelism().map_or(1, |n| n.get()) } else { 1 };
+        return jxl(bytes, cores, by).map(|p| sized(p, max)).ok_or_else(|| Error::new("not a JPEG XL picture"));
     }
     let head = &bytes[..bytes.len().min(1024)];
     if bytes.starts_with(&[0x1f, 0x8b]) || head.windows(4).any(|w| w == b"<svg") || head.starts_with(b"<?xml") {
         return svg(bytes, if max == 0 { 512 } else { max }).ok_or_else(|| Error::new("not a drawing"));
+    }
+    if bytes.starts_with(b"\x89PNG") {
+        if let Some(p) = crate::reduce::png(bytes, by) {
+            return Ok(sized(p, max));
+        }
     }
     let r = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(bad)?;
     let mut d = r.into_decoder().map_err(bad)?;

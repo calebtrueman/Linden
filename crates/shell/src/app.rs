@@ -531,7 +531,7 @@ impl App {
                 } else if widget.is_some() {
                     1000
                 } else if away {
-                    20_000
+                    60_000
                 } else {
                     2000
                 },

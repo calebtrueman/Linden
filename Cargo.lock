@@ -1854,6 +1854,7 @@ dependencies = [
  "libc",
  "libpulse-binding",
  "md-5",
+ "png",
  "resvg",
  "rustls",
  "serde",

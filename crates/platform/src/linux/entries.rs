@@ -201,7 +201,8 @@ pub fn owner(entries: &[Entry], app_id: &str, class: &str, exe: &str) -> Option<
             let p = program(&e.exec);
             !vague(&p) && base(&p) == base(exe)
         };
-        entries.iter().filter(same).min_by_key(|e| (e.hidden, split(&e.exec).len())).map(|e| e.id.clone())
+        // Some are started by a script of another name, but `org.remmina.Remmina` is still `remmina`.
+        entries.iter().filter(same).min_by_key(|e| (e.hidden, split(&e.exec).len())).map(|e| e.id.clone()).or_else(|| named(base(exe)))
     })
 }
 
@@ -467,6 +468,7 @@ mod tests {
             e("firefox.desktop", "/usr/bin/firefox %u", ""),
             e("code.desktop", "/usr/share/code/code %F", "Code"),
             e("x.desktop", "flatpak run a.b", ""),
+            e("org.remmina.Remmina.desktop", "remmina-file-wrapper %U", ""),
         ];
         let o = |a: &str, c: &str, x: &str| owner(&v, a, c, x).unwrap_or_default();
         assert_eq!(o("org.kde.konsole", "", ""), "org.kde.konsole.desktop");
@@ -475,6 +477,8 @@ mod tests {
         assert_eq!(o("Code", "", ""), "code.desktop");
         assert_eq!(o("something", "", "/usr/lib64/firefox/firefox"), "firefox.desktop");
         assert_eq!(o("something", "", "/usr/bin/flatpak"), "");
+        assert_eq!(o("", "", "/usr/bin/remmina"), "org.remmina.Remmina.desktop");
+        assert_eq!(o("", "", "/usr/bin/pipewire"), "");
         assert_eq!(o("", "", ""), "");
     }
 }

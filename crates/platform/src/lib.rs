@@ -74,6 +74,9 @@ mod jxl;
 pub mod kwin;
 mod pixels;
 #[cfg(not(windows))]
+#[path = "linux/reduce.rs"]
+mod reduce;
+#[cfg(not(windows))]
 #[path = "linux/setup.rs"]
 pub mod setup;
 
