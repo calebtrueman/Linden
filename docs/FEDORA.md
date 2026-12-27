@@ -42,7 +42,14 @@ when you change them in the settings of Smooth. What you had chosen in Plasma is
 computer was switched off in the middle, that happens at the next login to *Plasma*. Colours, icons and window frames that you
 change in *System Settings* during a session of Smooth do not last.
 
-KWin, the settings, the lock screen and the other services of Plasma stay what they were. Your panels and widgets are not touched
+**The settings of the system are pages of Smooth**: display and night light, sound, network and Bluetooth, mouse and touchpad,
+keyboard, power and sleep, and default apps. KWin and the services of Plasma still keep the values, so they are the same in both
+sessions. A new resolution goes back by itself after 15 seconds unless you confirm it. What is needed less often, such as printers,
+accounts, VPN and pairing a Bluetooth device, still opens the window of Plasma.
+
+The Windows key opens the search of Smooth, so **Alt+Space** no longer opens KRunner. Alt+F2 still does: it can run any command.
+
+KWin, the lock screen and the other services of Plasma stay what they were. Your panels and widgets are not touched
 either; they are there again when you choose *Plasma* the next time.
 
 If Smooth crashes, systemd starts it again. If that happens several times within a minute, or when you choose *Quit*, Plasma's own
@@ -76,7 +83,7 @@ is killed. If the session itself is cut off, a small program at the next login (
 | Icons in the background | everything that uses StatusNotifierItem; very old programs that only know the X11 tray do not show up |
 | File search | Baloo, the index of Plasma |
 | Screenshots | Spectacle |
-| Night light | opens the settings page of Plasma, as on Windows |
+| Night light | is on the Display page of the settings |
 | Running as administrator, Windows Security, casting | do not exist, so their buttons are not there |
 | Window previews | are pictures that are refreshed a few times a second while you look at them |
 | Screen readers | are not supported yet |

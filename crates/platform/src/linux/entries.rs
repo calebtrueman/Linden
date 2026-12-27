@@ -20,6 +20,8 @@ pub struct Entry {
     pub shell: bool,
     /// Not for the list of apps, but good to know where a window comes from.
     pub hidden: bool,
+    /// The kinds of files and links it opens.
+    pub mimes: Vec<String>,
 }
 
 /// The value in the language of the desktop, and else the plain one.
@@ -103,6 +105,7 @@ fn parse(id: &str, file: &Path, text: &str, lang: &Local) -> Option<Entry> {
         terminal: get("Terminal") == "true",
         shell: get("Categories").split(';').any(|c| c == "TerminalEmulator"),
         hidden,
+        mimes: list("MimeType"),
     })
 }
 

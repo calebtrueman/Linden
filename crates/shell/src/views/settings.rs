@@ -12,13 +12,30 @@ use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
 pub const W: f32 = 880.0;
-pub const H: f32 = 620.0;
+/// The pages of the system need room too.
+pub const H: f32 = if cfg!(windows) { 620.0 } else { 720.0 };
 const NAV: f32 = 216.0;
 const ROW_PAD: f32 = 16.0;
 const ROW_RADIUS: f32 = 14.0;
 
 fn page(p: Page) -> (char, &'static str) {
     match p {
+        #[cfg(not(windows))]
+        Page::Display => (g::SCREEN, tr("Display")),
+        #[cfg(not(windows))]
+        Page::Sound => (g::SPEAKER, tr("Sound")),
+        #[cfg(not(windows))]
+        Page::Network => (g::NETWORK, tr("Network")),
+        #[cfg(not(windows))]
+        Page::Mouse => (g::FOCUS, tr("Mouse and touchpad")),
+        #[cfg(not(windows))]
+        Page::Keyboard => (g::KEYBOARD, tr("Keyboard")),
+        #[cfg(not(windows))]
+        Page::Power => (g::POWER, tr("Power and sleep")),
+        #[cfg(not(windows))]
+        Page::Defaults => (g::WINDOW, tr("Default apps")),
+        #[cfg(not(windows))]
+        Page::More => (g::MORE, tr("More")),
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Bar => (g::APPS, tr("Bar")),
@@ -43,8 +60,15 @@ pub fn draw(ui: &mut Ui, p: Page) {
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, 15.0, 600, c.text);
     nav.cut_top(6.0);
-    for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
+    // On a small screen they move together.
+    let gap = if Page::SYSTEM.is_empty() { 0.0 } else { 13.0 };
+    let high = ((nav.h - gap) / (Page::SYSTEM.len() + Page::ALL.len()) as f32).min(40.0);
+    for x in Page::SYSTEM.into_iter().chain(Page::ALL) {
+        if x == Page::ALL[0] && gap > 0.0 {
+            let line = nav.cut_top(gap);
+            ui.p.fill(rect(line.x + 10.0, line.cy() - 0.5, line.w - 20.0, 1.0), 0.0, c.line);
+        }
+        let r = nav.cut_top(high).inset(0.0, 1.5);
         let on = x == p;
         let (gl, name) = page(x);
         if on {
@@ -79,16 +103,16 @@ pub fn body(ui: &mut Ui, p: Page) {
     rows(&mut List { ui, a, dry: false }, p);
 }
 
-struct List<'u, 'a, 'p> {
-    ui: &'u mut Ui<'a, 'p>,
-    a: Rect,
-    dry: bool,
+pub(super) struct List<'u, 'a, 'p> {
+    pub ui: &'u mut Ui<'a, 'p>,
+    pub a: Rect,
+    pub dry: bool,
 }
 
 type Pick<'x> = (&'x str, bool, Change);
 
 impl List<'_, '_, '_> {
-    fn section(&mut self, s: &str) {
+    pub fn section(&mut self, s: &str) {
         self.a.cut_top(8.0);
         let r = self.a.cut_top(28.0);
         if !self.dry {
@@ -96,7 +120,7 @@ impl List<'_, '_, '_> {
         }
     }
     /// Inline controls use the padded content area. A switch uses the entire card.
-    fn row(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
+    pub fn row(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
         self.card(title, sub, ctl).map(|r| r.inset(ROW_PAD, 0.0))
     }
     fn card(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
@@ -119,7 +143,7 @@ impl List<'_, '_, '_> {
     fn toggle(&mut self, title: &str, sub: &str, on: bool, f: fn(&mut Config)) {
         self.switch(title, sub, on, Act::Set(Rc::new(f)));
     }
-    fn switch(&mut self, title: &str, sub: &str, on: bool, act: Act) {
+    pub fn switch(&mut self, title: &str, sub: &str, on: bool, act: Act) {
         if let Some(r) = self.card(title, sub, 44.0) {
             self.ui.toggle(r, ROW_PAD, ROW_RADIUS, on, title, act);
         }
@@ -127,7 +151,7 @@ impl List<'_, '_, '_> {
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
         self.choose(title, sub, &items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect::<Vec<_>>());
     }
-    fn choose(&mut self, title: &str, sub: &str, items: &[(String, bool, Act)]) {
+    pub fn choose(&mut self, title: &str, sub: &str, items: &[(String, bool, Act)]) {
         let w = items.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
         let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
         let Some(q) = self.row(title, sub, w) else { return };
@@ -138,21 +162,21 @@ impl List<'_, '_, '_> {
         self.ui.out.spots[from..].iter_mut().for_each(|s| s.detail = title.into());
     }
     /// A choice among many, which opens as a menu under the pointer.
-    fn select(&mut self, title: &str, sub: &str, label: &str, widest: f32, menu: Menu) {
+    pub fn select(&mut self, title: &str, sub: &str, label: &str, widest: f32, menu: Menu) {
         let w = (widest + 52.0).min((self.a.w - 2.0 * ROW_PAD) * 0.5);
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 16.0, w, 32.0);
         self.ui.p.icon(g::DOWN, rect(r.right() - 30.0, r.y, 20.0, r.h), 12.0, self.ui.c.dim);
         self.ui.button(r.inset(0.0, 0.0), None, label, Kind::Normal, Act::Open(What::Menu(menu))).detail = title.into();
     }
-    fn button(&mut self, title: &str, sub: &str, label: &str, act: Act) {
+    pub fn button(&mut self, title: &str, sub: &str, label: &str, act: Act) {
         let w = self.ui.p.measure(label, 13.0, 600) + 32.0;
         if let Some(q) = self.row(title, sub, w) {
             self.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, label, Kind::Normal, act).detail =
                 [title, sub].iter().filter(|s| !s.is_empty()).map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
         }
     }
-    fn field(&mut self, title: &str, sub: &str, f: Field, hint: &str) {
+    pub fn field(&mut self, title: &str, sub: &str, f: Field, hint: &str) {
         let w = (self.a.w - 2.0 * ROW_PAD) * 0.36;
         if let Some(q) = self.row(title, sub, w) {
             self.ui.field(rect(q.right() - w, q.cy() - 17.0, w, 34.0), f, hint, None, 13.0);
@@ -161,7 +185,7 @@ impl List<'_, '_, '_> {
             }
         }
     }
-    fn note(&mut self, s: &str) {
+    pub fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
         let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
         let r = self.a.cut_top(h + 12.0);
@@ -199,6 +223,8 @@ fn rows(l: &mut List, p: Page) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     match p {
+        #[cfg(not(windows))]
+        p if Page::SYSTEM.contains(&p) => super::system::rows(l, p),
         Page::General => {
             l.section(tr("Basics"));
             let all = smooth_core::i18n::locales();
@@ -491,6 +517,8 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
+        #[cfg(not(windows))]
+        _ => {}
     }
 }
 

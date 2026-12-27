@@ -86,7 +86,7 @@ pub fn run(args: &[String]) -> Result<()> {
 }
 
 fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
-    let page = |s: &str| Page::ALL.into_iter().find(|p| format!("{p:?}").to_lowercase() == s);
+    let page = |s: &str| Page::SYSTEM.into_iter().chain(Page::ALL).find(|p| format!("{p:?}").to_lowercase() == s);
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
@@ -612,6 +612,37 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];
     st.mode = Some(os::power::Mode::Balanced);
+    #[cfg(not(windows))]
+    {
+        use os::setup::*;
+        let mode = |id: &str, w, h, hertz| Mode { id: id.into(), size: (w, h), hertz };
+        let app = |kind, id: &str, name: &str| Opens { kind, app: id.into(), apps: vec![(id.into(), name.into())] };
+        let mouse = Pointer { id: "event1".into(), name: "Mouse".into(), scroll: 1.0, adaptive: Some(true), ..Default::default() };
+        let screen = Output {
+            name: "eDP-1".into(),
+            on: true,
+            first: true,
+            modes: vec![mode("1", 1920, 1080, 60.0), mode("2", 1920, 1080, 48.0), mode("3", 1600, 900, 60.0)],
+            mode: "1".into(),
+            scale: 1.25,
+            turn: 0,
+        };
+        st.setup = Setup {
+            outputs: vec![screen],
+            night: true,
+            warmth: 4500,
+            pointers: vec![Pointer { id: "event2".into(), name: "Touchpad".into(), touchpad: true, natural: true, tap: Some(true), typing: Some(true), speed: 0.2, ..mouse.clone() }, mouse],
+            layouts: vec![Layout { id: "us".into(), name: "English (US)".into() }, Layout { id: "ca".into(), name: "French (Canada)".into() }],
+            delay: 600,
+            rate: 25.0,
+            plugged: Idle { screen: 10, sleep: 15 },
+            battery: Idle { screen: 5, sleep: 10 },
+            lid: Some(act::SLEEP),
+            button: act::ASK,
+            defaults: vec![app(Kind::Browser, "a", "Firefox"), app(Kind::Files, "b", "Dolphin"), Opens { kind: Kind::Mail, app: String::new(), apps: vec![] }],
+            ..Default::default()
+        };
+    }
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
     const GB: u64 = 1 << 30;
     let disk = |letter, label: &str, free, total, busy| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB, busy };

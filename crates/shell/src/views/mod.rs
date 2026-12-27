@@ -7,6 +7,8 @@ pub mod quick;
 pub mod settings;
 pub mod start;
 pub mod switcher;
+#[cfg(not(windows))]
+pub mod system;
 pub mod update;
 pub mod welcome;
 pub mod widgets;
@@ -99,6 +101,8 @@ pub fn topics(w: &What) -> u32 {
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
+        #[cfg(not(windows))]
+        What::Settings(p) if Page::SYSTEM.contains(p) => VIEW | EDIT | ICONS | SOUND | NET | POWER,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
     }
 }

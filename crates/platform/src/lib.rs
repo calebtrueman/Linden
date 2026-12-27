@@ -70,6 +70,9 @@ pub mod host;
 #[path = "linux/kwin.rs"]
 mod kwin;
 mod pixels;
+#[cfg(not(windows))]
+#[path = "linux/setup.rs"]
+pub mod setup;
 
 use std::sync::Arc;
 

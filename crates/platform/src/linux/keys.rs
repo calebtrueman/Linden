@@ -92,7 +92,8 @@ fn actions() -> Vec<Action> {
         a("start", "Start", &[META_ALONE], Key::Win, all),
         a("quick", "Quick settings", &[META | 0x41], Key::Quick, win),
         a("tray", "Tray icons", &[META | 0x42], Key::Tray, win),
-        a("search", "Search", &[META | 0x53], Key::Search, win),
+        // The other one is the key for searching that some keyboards have.
+        a("search", "Search", &[META | 0x53, 0x0100_0092], Key::Search, win),
         a("notifications", "Notifications", &[META | 0x4e], Key::Notifications, win && on(&NOTES)),
         a("sound", "Sound", &[CTRL | META | 0x56], Key::Sound, win),
         a("clipboard", "Clipboard", &[META | 0x56], Key::Clips, on(&CLIPS)),
@@ -109,6 +110,12 @@ fn actions() -> Vec<Action> {
         v.push(a(&format!("new window {}", n + 1), "New window", &[META | shifted as i32, META | SHIFT | digit, META | SHIFT | shifted as i32], Key::App(n, true), win));
     }
     v
+}
+
+/// Alt+Space opens KRunner, a second search next to ours. Nobody gets it, so programs can use it. Alt+F2 stays with
+/// KRunner: it runs any command, which our search does not.
+fn unused() -> Option<i32> {
+    WIN.load(Relaxed).then_some(ALT | 0x20)
 }
 
 fn service() -> Option<Peer> {
@@ -191,6 +198,9 @@ fn release(p: &Peer) {
     }
 }
 fn take(p: &Peer) {
+    if let Some(k) = unused() {
+        free(p, k);
+    }
     for a in actions() {
         let name: Name = vec![ME.into(), a.id.clone(), "Smooth".into(), a.about.into()];
         if !a.wanted {
@@ -208,7 +218,7 @@ fn take(p: &Peer) {
 }
 /// Shortcuts that are no longer ours go back at once, not only at the end.
 fn give_back_some(p: &Peer) {
-    let wanted: Vec<i32> = actions().into_iter().filter(|a| a.wanted).flat_map(|a| a.keys).collect();
+    let wanted: Vec<i32> = actions().into_iter().filter(|a| a.wanted).flat_map(|a| a.keys).chain(unused()).collect();
     let list = taken();
     let (keep, back): (Vec<Taken>, Vec<Taken>) = list.into_iter().partition(|t| t.keys.iter().any(|k| k.first().is_some_and(|k| wanted.contains(k))));
     for t in &back {

@@ -280,9 +280,9 @@ pub(crate) fn which(program: &str) -> Option<PathBuf> {
 fn page(uri: &str) -> &'static str {
     let p = uri.trim_start_matches("ms-settings:").split('?').next().unwrap_or("");
     match p {
-        "display" | "display-advanced" => "kcm_kscreen",
+        "display" | "display-advanced" | "display-arrange" => "kcm_kscreen",
         "nightlight" => "kcm_nightlight",
-        "sound" => "kcm_pulseaudio",
+        "sound" | "sound-more" => "kcm_pulseaudio",
         "notifications" | "quiethours" | "privacy-notifications" => "kcm_notifications",
         "powersleep" | "batterysaver" | "power" => "kcm_powerdevilprofilesconfig",
         "network" | "network-status" | "network-wifi" | "network-ethernet" | "network-vpn" | "privacy-location" => "kcm_networkmanagement",
@@ -315,6 +315,7 @@ fn program(target: &str) -> Option<&'static [&'static str]> {
         // It lets the user choose a part of the screen, like the one of Windows.
         "ms-screenclip:" => &["spectacle", "--region"],
         "explorer.exe" => &["dolphin"],
+        "bluedevil-wizard" => &["bluedevil-wizard"],
         "DisplaySwitch.exe" => &["systemsettings", "kcm_kscreen"],
         _ => return None,
     })

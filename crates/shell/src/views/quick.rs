@@ -442,11 +442,11 @@ pub fn body(ui: &mut Ui, q: Quick) {
     }
 }
 
-fn session_height(st: &State) -> f32 {
+pub(super) fn session_height(st: &State) -> f32 {
     st.sound.sessions.len().max(1) as f32 * 56.0
 }
 
-fn sessions(ui: &mut Ui, mut a: Rect) {
+pub(super) fn sessions(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     if st.sound.sessions.is_empty() {
         ui.text(tr("Nothing is playing"), a.cut_top(40.0).inset(4.0, 0.0), 13.0, 400, c.faint);

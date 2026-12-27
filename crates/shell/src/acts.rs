@@ -369,7 +369,21 @@ impl App {
                 self.st.screen_day = d.clamp(-59, 0);
                 self.dirty |= topic::VIEW | topic::SCREEN;
             }
+            #[cfg(not(windows))]
+            Act::Setup(c) => {
+                if matches!(c, smooth_platform::setup::Cmd::Layouts(_)) {
+                    self.st.drafts.insert(Field::Layout, TextBox::default());
+                    self.set_field(None);
+                }
+                crate::views::system::expect(&mut self.st.setup, &c);
+                let _ = self.to.setup.send(c);
+                self.dirty |= topic::VIEW;
+            }
             Act::Url(u) => {
+                #[cfg(not(windows))]
+                if let Some(p) = crate::views::system::page(&u) {
+                    return self.open(What::Settings(p), Some(at.monitor), None);
+                }
                 self.expect();
                 self.close(false);
                 let shot = u.starts_with("ms-screenclip:");
@@ -654,6 +668,15 @@ impl App {
                 }
             }
             Field::Name | Field::Font | Field::Github => self.set_field(None),
+            #[cfg(not(windows))]
+            Field::Layout => {
+                if let Some(x) = crate::views::system::found(&self.st).first() {
+                    let ids = self.st.setup.layouts.iter().map(|l| l.id.clone()).chain([x.id.clone()]).collect();
+                    let _ = self.to.setup.send(smooth_platform::setup::Cmd::Layouts(ids));
+                    self.st.drafts.insert(Field::Layout, TextBox::default());
+                }
+                self.set_field(None);
+            }
         }
     }
     /// Fields that hold a setting take effect when they are left.

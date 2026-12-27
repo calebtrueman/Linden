@@ -550,6 +550,13 @@ impl App {
                 }
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
+            #[cfg(not(windows))]
+            Slide::Setup(d) => {
+                let c = crate::views::system::turned(d, v);
+                crate::views::system::expect(&mut self.st.setup, &c);
+                let _ = self.to.setup.send(c);
+                self.dirty |= topic::VIEW;
+            }
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }
@@ -1117,6 +1124,10 @@ impl App {
             VK_D | VK_M => return self.show_desktop(),
             _ => return,
         };
+        #[cfg(not(windows))]
+        if let Some(p) = crate::views::system::page(if program == "DisplaySwitch.exe" { "ms-settings:display" } else { program }) {
+            return self.open(What::Settings(p), None, None);
+        }
         self.close(false);
         util::thread("open", move || {
             util::run(program, "", false);

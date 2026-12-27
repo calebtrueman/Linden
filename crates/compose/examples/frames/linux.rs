@@ -1,6 +1,3 @@
-//! How long the frames of an animation take: a panel of glass grows out of the bar, with a shadow, a rim and pictures.
-//! Once with the graphics card and once with the processor, and how much the two differ.
-//! `cargo run --release -p smooth-compose --example frames`
 use smooth_compose::gpu::Gpu;
 use smooth_scene::core::{Error, Result};
 use smooth_scene::Foundation::Numerics::{Vector2, Vector3};
@@ -21,7 +18,7 @@ fn at(x: f32, y: f32) -> Vector3 {
 fn size(x: f32, y: f32) -> Vector2 {
     Vector2 { X: x, Y: y }
 }
-fn main() -> Result<()> {
+pub fn main() -> Result<()> {
     let c = Compositor::new()?;
     let root = c.CreateContainerVisual()?;
     let target = unsafe { ICompositorDesktopInterop::from(c.clone()).CreateDesktopWindowTarget(HWND(1), true)? };

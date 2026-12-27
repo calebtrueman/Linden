@@ -83,6 +83,13 @@ pub enum Menu {
     Power,
     /// The languages to choose from.
     Language,
+    /// Choices for a screen, by its name, and for a kind of file.
+    #[cfg(not(windows))]
+    Resolution(String),
+    #[cfg(not(windows))]
+    Rate(String),
+    #[cfg(not(windows))]
+    Opener(os::setup::Kind),
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
@@ -97,6 +104,22 @@ pub enum Menu {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    #[cfg(not(windows))]
+    Display,
+    #[cfg(not(windows))]
+    Sound,
+    #[cfg(not(windows))]
+    Network,
+    #[cfg(not(windows))]
+    Mouse,
+    #[cfg(not(windows))]
+    Keyboard,
+    #[cfg(not(windows))]
+    Power,
+    #[cfg(not(windows))]
+    Defaults,
+    #[cfg(not(windows))]
+    More,
     General,
     Look,
     Bar,
@@ -110,6 +133,11 @@ pub enum Page {
     About,
 }
 impl Page {
+    /// Those of the system, which Windows has windows of its own for.
+    #[cfg(not(windows))]
+    pub const SYSTEM: [Page; 8] = [Page::Display, Page::Sound, Page::Network, Page::Mouse, Page::Keyboard, Page::Power, Page::Defaults, Page::More];
+    #[cfg(windows)]
+    pub const SYSTEM: [Page; 0] = [];
     pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
@@ -135,6 +163,8 @@ pub enum Field {
     Limits,
     Name,
     Font,
+    #[cfg(not(windows))]
+    Layout,
     Filter,
     /// The search in what was copied.
     Clips,
@@ -148,6 +178,19 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    #[cfg(not(windows))]
+    Setup(Dial),
+}
+/// Settings of the system that slide.
+#[cfg(not(windows))]
+#[derive(Clone, Debug, PartialEq)]
+pub enum Dial {
+    Warmth,
+    /// Of a mouse or touchpad, by its id.
+    Speed(String),
+    Scroll(String),
+    Delay,
+    Rate,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -229,6 +272,8 @@ pub enum Act {
     Field(Field),
     Submit(Field),
     Slide(Slide),
+    #[cfg(not(windows))]
+    Setup(os::setup::Cmd),
     Result(usize),
     Session(Session),
     Wifi(bool),
@@ -413,6 +458,9 @@ pub struct State {
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
+    /// The settings of the system, as far as they were asked for.
+    #[cfg(not(windows))]
+    pub setup: os::setup::Setup,
     pub in_use: os::privacy::InUse,
 
     pub stats: os::stats::Stats,
@@ -507,6 +555,8 @@ impl State {
             screens: vec![],
             mode: None,
             plans: vec![],
+            #[cfg(not(windows))]
+            setup: Default::default(),
             in_use: Default::default(),
             stats: Default::default(),
             cpu: Default::default(),

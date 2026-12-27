@@ -242,6 +242,17 @@ fn bluetooth(n: &mut Net, devices: bool) {
     n.devices.sort_by(|a, b| (!a.connected, &a.name).cmp(&(!b.connected, &b.name)));
 }
 
+/// Connect a paired device, or let it go.
+pub(crate) fn link(name: &str, on: bool) {
+    for (p, o) in bluez() {
+        if o.get("org.bluez.Device1").is_some_and(|d| flag(d, "Paired") && text(d, "Alias") == name) {
+            if let Some(d) = Peer::system("org.bluez", p.as_str(), "org.bluez.Device1") {
+                let _ = d.ask(if on { "Connect" } else { "Disconnect" }, &());
+            }
+        }
+    }
+}
+
 pub fn start(post: Post<Net>) -> Sender<Cmd> {
     let (tx, rx) = channel::<Cmd>();
     let changed = |rule: &str| {

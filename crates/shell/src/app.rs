@@ -127,6 +127,8 @@ pub struct Services {
     pub notes: Option<Sender<notify::Cmd>>,
     pub light: Sender<power::Cmd>,
     pub power: Sender<power::Pick>,
+    #[cfg(not(windows))]
+    pub setup: Sender<os::setup::Cmd>,
     pub stats: Sender<StatsAsk>,
     pub clips: Sender<()>,
     pub loader: Loader,
@@ -284,6 +286,8 @@ impl App {
             notes: (run.shell || st.cfg.reads_notifications()).then(|| notify::start(link.post(Msg::Notes))),
             light: power::brightness(link.post(Msg::Screens)),
             power: power::schemes(link.post(Msg::Schemes)),
+            #[cfg(not(windows))]
+            setup: os::setup::start(link.post(Msg::Setup)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
             loader: Loader::new(&link),
@@ -645,6 +649,11 @@ impl App {
                 let cmd = match self.panel() {
                     Some(What::Quick(Quick::Wifi)) => net::Cmd::Scan,
                     Some(What::Quick(Quick::Bluetooth)) => net::Cmd::Devices,
+                    #[cfg(not(windows))]
+                    Some(What::Settings(Page::Network)) => {
+                        let _ = self.to.net.send(net::Cmd::Devices);
+                        net::Cmd::Scan
+                    }
                     _ => return,
                 };
                 let _ = self.to.net.send(cmd);
@@ -974,6 +983,14 @@ impl App {
                     self.dirty |= topic::POWER;
                 }
             }
+            #[cfg(not(windows))]
+            Msg::Setup(s) => {
+                // While a slider is being dragged it knows better.
+                if st.setup != s && !matches!(&self.grab, crate::input::Grab::Slide(Slide::Setup(_), ..)) {
+                    st.setup = s;
+                    self.dirty |= topic::VIEW;
+                }
+            }
             Msg::InUse(v) => {
                 st.in_use = v;
                 self.dirty |= topic::PRIVACY;
@@ -1284,7 +1301,12 @@ impl App {
         }
         #[cfg(not(windows))]
         crate::desktop::tell(crate::desktop::Cmd::Screens);
+        // Our own page may be what changed the screen, and it asks whether to keep that.
+        let page = self.shown.panel.take().filter(|p| cfg!(not(windows)) && matches!(p.what, What::Settings(_)));
         self.start_over();
+        if let Some(p) = page.filter(|_| !self.screens.is_empty()) {
+            self.open(p.what, Some(p.monitor), None);
+        }
     }
     pub fn start_over(&mut self) {
         (self.shown, self.hover, self.pointer, self.focus, self.switch_cursor) = (Shown::default(), None, None, None, None);
@@ -1719,6 +1741,8 @@ impl App {
     fn prepare(&mut self, w: &What) {
         self.st.mixer = false;
         let watch = matches!(w, What::Quick(Quick::Sound));
+        #[cfg(not(windows))]
+        let watch = watch || *w == What::Settings(Page::Sound);
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
             What::Start => {
@@ -1759,6 +1783,20 @@ impl App {
             What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
+            }
+            #[cfg(not(windows))]
+            What::Settings(p) if Page::SYSTEM.contains(p) => {
+                let _ = self.to.setup.send(os::setup::Cmd::Refresh);
+                self.st.drafts.insert(Field::Layout, TextBox::default());
+                match p {
+                    Page::Network => {
+                        self.forget_password();
+                        self.after(Tick::Rescan, 0);
+                    }
+                    Page::Display => drop(self.to.light.send(power::Cmd::Refresh)),
+                    Page::Power => drop(self.to.power.send(power::Pick::Refresh)),
+                    _ => {}
+                }
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;

@@ -11,11 +11,15 @@ Requires:       plasma-workspace >= 6
 Requires:       hicolor-icon-theme
 # Copies and moves the files on the desktop.
 Requires:       kde-cli-tools
+# Writes the settings of the system: kwriteconfig6.
+Requires:       kf6-kconfig
 # Loaded when the program runs, so rpm does not find them itself. The second line is for painting with the graphics card.
 Requires:       libwayland-client
 Recommends:     libwayland-egl libglvnd-egl mesa-dri-drivers
 # For the screenshot button, the task manager, questions and file search.
 Recommends:     spectacle
+# The pages for the system: screens and default apps, and a helper for new Bluetooth devices.
+Recommends:     libkscreen xdg-utils bluedevil
 Recommends:     plasma-systemmonitor
 Recommends:     kdialog
 Recommends:     xdg-desktop-portal-kde

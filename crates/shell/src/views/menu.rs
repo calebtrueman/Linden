@@ -20,6 +20,9 @@ const GAP: f32 = 9.0;
 const QUESTION: char = ' ';
 /// Leaves the place of the icon empty.
 const NONE: char = '\0';
+/// A menu does not scroll.
+#[cfg(not(windows))]
+const LONGEST: usize = 16;
 
 /// Names what the uninstaller belongs to, which may be more than the app that was clicked.
 pub fn question(st: &State, id: &str) -> String {
@@ -112,6 +115,26 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let mut v = vec![line(smooth_core::i18n::AUTO, tr("Auto"))];
             v.extend(smooth_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
+        }
+        #[cfg(not(windows))]
+        Menu::Resolution(name) | Menu::Rate(name) => {
+            use super::system::{rate_name, size_name};
+            let Some(o) = st.setup.outputs.iter().find(|o| o.name == *name) else { return vec![] };
+            let sizes = matches!(m, Menu::Resolution(_));
+            let all = if sizes { o.sizes() } else { o.rates() };
+            let now = o.now();
+            let line = |m: &smooth_platform::setup::Mode| {
+                let here = now.is_some_and(|n| if sizes { n.size == m.size } else { n.id == m.id });
+                let act = if here { Act::None } else { Act::Setup(smooth_platform::setup::Cmd::Try(name.clone(), format!("mode.{}", m.id))) };
+                i(if here { g::CHECK } else { NONE }, &if sizes { size_name(m) } else { rate_name(m) }, act)
+            };
+            all.into_iter().take(LONGEST).map(line).collect()
+        }
+        #[cfg(not(windows))]
+        Menu::Opener(kind) => {
+            let Some(d) = st.setup.defaults.iter().find(|d| d.kind == *kind) else { return vec![] };
+            let line = |(id, name): &(String, String)| i(if *id == d.app { g::CHECK } else { NONE }, name, Act::Setup(smooth_platform::setup::Cmd::App(*kind, id.clone())));
+            d.apps.iter().take(LONGEST).map(line).collect()
         }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
