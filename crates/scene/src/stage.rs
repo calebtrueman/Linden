@@ -32,7 +32,7 @@ impl Affine {
     fn back(self) -> Option<Affine> {
         let [a, b, c, d, e, f] = self.0;
         let k = a * d - b * c;
-        (k.abs() > 1e-9).then(|| Affine([d / k, -b / k, -c / k, a / k, (c * f - d * e) / k, (b * e - a * f) / k]))
+        (k.abs() > 1e-9).then_some(Affine([d / k, -b / k, -c / k, a / k, (c * f - d * e) / k, (b * e - a * f) / k]))
     }
     fn straight(self) -> bool {
         self.0[1].abs() < 1e-4 && self.0[2].abs() < 1e-4
