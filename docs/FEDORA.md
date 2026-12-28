@@ -8,10 +8,8 @@ It does not work with GNOME, other desktops or an X11 session.
 
 ## Installing
 
-[Build the package](#building-the-package) first. Then:
-
 ```
-sudo dnf install ./target/rpm/x86_64/smooth-shell-*.rpm
+sudo dnf install https://github.com/calebtrueman/Linden/releases/latest/download/linden.x86_64.rpm
 smooth --try        beside the panel of Plasma, no keys taken
 smooth              the real thing
 ```
@@ -129,7 +127,7 @@ is killed. If the session itself is cut off, a small program at the next login (
 
 | | |
 |---|---|
-| Updates | come with the package, not from inside |
+| Updates | are a new package, not from inside |
 | Volume of each app, sound devices | PulseAudio or PipeWire |
 | Wi-Fi, Bluetooth, battery, power plan | NetworkManager, BlueZ, UPower and power-profiles-daemon |
 | Brightness | the brightness service of Plasma |
@@ -146,7 +144,6 @@ Linden should be started from its package, or after `smooth --install`, and not 
 
 ## Not tested
 
-- Restarting, shutting down and signing out from the menus, on a real computer.
 - The brightness keys, the power button and the fingerprint reader.
 - Joining a new Wi-Fi network and pairing a Bluetooth device.
 - More than one real screen. Two were tried in a test session.
@@ -156,9 +153,11 @@ Linden should be started from its package, or after `smooth --install`, and not 
 ## Building the package
 
 ```
+git clone https://github.com/calebtrueman/Linden && cd Linden
 sudo dnf install cargo gcc rpm-build pulseaudio-libs-devel libxkbcommon-devel \
     cmake gcc-c++ extra-cmake-modules kdecoration-devel kf6-kcoreaddons-devel qt6-qtbase-devel
 packaging/fedora/build.sh
+sudo dnf install ./target/rpm/x86_64/smooth-shell-*.rpm
 ```
 
 The package is then in `target/rpm`. Rust 1.90 or newer is needed.

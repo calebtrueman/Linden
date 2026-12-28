@@ -5,7 +5,7 @@ Something that would be good for Smooth on Windows as well belongs in [Smooth](h
 
 ## Building
 
-On Fedora with the packages from the [README](README.md#installing):
+On Fedora with [these packages](docs/FEDORA.md#building-the-package):
 
 ```
 cargo build -p smooth-shell --profile fast     builds quickly, runs like the release
@@ -47,6 +47,14 @@ everything the others have. At the top of a file:
 
 Look at the result with `smooth --render settings-general out.png de`, and at narrow places such as `quick`, `home`, `settings-bar` and `settings-ai`.
 The command names the texts that were cut.
+
+## Making a release
+
+1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release.
+2. Set the same version in `Cargo.toml`, and run `cargo update --workspace` so that `Cargo.lock` follows.
+3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
+
+[The workflow](.github/workflows/release.yml) compares the three, tests, builds, installs the package on a clean Fedora and makes a draft. Try the package, then publish the draft on GitHub.
 
 ## Reporting a problem
 

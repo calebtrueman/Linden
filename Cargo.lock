@@ -1816,7 +1816,7 @@ checksum = "eeb7109d23f319619d4cc0de5464613c8b7b1a09db2774a58101459cf6be2f10"
 
 [[package]]
 name = "smooth-compose"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "cosmic-text",
  "libc",
@@ -1832,7 +1832,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1842,11 +1842,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.6.0"
+version = "0.7.0"
 
 [[package]]
 name = "smooth-platform"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "blocking",
  "image",
@@ -1875,18 +1875,18 @@ dependencies = [
 
 [[package]]
 name = "smooth-scene"
-version = "0.6.0"
+version = "0.7.0"
 
 [[package]]
 name = "smooth-shapes"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "smooth-shell"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "libc",
  "serde",

@@ -1,10 +1,35 @@
 # Changes
 
-The changes of [Smooth](https://github.com/fursonek/smooth), up to the version Linden is based on. What is new in Linden itself is in the history of
-this repository.
+What is under a version here becomes the text of its release. So it is written for those who use Linden: what they will notice, in plain words.
+Everything up to 0.6.0 is from [Smooth](https://github.com/fursonek/smooth), a shell for Windows 11, which Linden is based on.
 
-What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Smooth: what they will notice, in plain words.
+## 0.7.0
+
+The first release of Linden, a desktop shell for Fedora 45 with KDE Plasma 6 on Wayland. It is young and has been used on one laptop so far, so
+expect rough edges. The ordinary Plasma session stays on the login screen.
+
+### Install
+
+```
+sudo dnf install https://github.com/calebtrueman/Linden/releases/download/v0.7.0/linden.x86_64.rpm
+```
+
+Then sign out and choose **Linden** instead of *Plasma* on the login screen. `smooth --try` shows it beside the panel of Plasma first. The package is
+not signed. `sudo dnf remove smooth-shell` removes it.
+
+### New
+
+- A session of its own: bar, Start and search, quick settings, notifications, wallpaper, desktop, Alt+Tab and lock screen, all in one look.
+- The settings of the system are pages of Linden: display, wallpaper, sound, network, mouse and touchpad, keyboard, power and default apps.
+- Virtual desktops have an island on the bar, and Win+Tab shows all windows and desktops.
+- The programs of KDE wear the colours and window frames of Linden, and the accent follows the wallpaper.
+- Before you sign out, restart or shut down, Linden names the programs that are still open.
+- A login screen in the same look, which you can switch on with `sudo smooth-login on`.
+
+### Not tested yet
+
+- Several real screens, graphics cards other than those of Intel, touch screens and input methods.
+- The brightness keys, the power button and the fingerprint reader.
 
 ## 0.6.0
 

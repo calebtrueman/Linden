@@ -1,5 +1,6 @@
 <h1 align="center">Linden</h1>
 <p align="center">A desktop shell for Fedora with KDE Plasma 6: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
+<p align="center"><a href="#installing">Install</a> · <a href="https://github.com/calebtrueman/Linden/releases/latest">Download</a> · <a href="CHANGELOG.md">What is new</a></p>
 
 ![Dark theme: Start below the bar](docs/images/dark.jpg)
 
@@ -45,15 +46,10 @@ It is based on [Smooth](https://github.com/fursonek/smooth), a shell for Windows
 
 ## Installing
 
-There is no finished package to download yet, so you build it. On Fedora with KDE Plasma 6 on Wayland:
+For Fedora 45 with KDE Plasma 6 on Wayland, 64-bit Intel or AMD:
 
 ```
-sudo dnf install git cargo gcc rpm-build pulseaudio-libs-devel libxkbcommon-devel \
-    cmake gcc-c++ extra-cmake-modules kdecoration-devel kf6-kcoreaddons-devel qt6-qtbase-devel
-git clone https://github.com/calebtrueman/Linden
-cd Linden
-packaging/fedora/build.sh
-sudo dnf install ./target/rpm/x86_64/smooth-shell-*.rpm
+sudo dnf install https://github.com/calebtrueman/Linden/releases/latest/download/linden.x86_64.rpm
 ```
 
 Then sign out and choose **Linden** instead of *Plasma* on the login screen. To look at it first, `smooth --try` shows it beside the panel of
@@ -61,6 +57,9 @@ Plasma and takes no keys. The package and its commands keep the name `smooth`.
 
 To go back, choose *Plasma* on the login screen. `sudo dnf remove smooth-shell` removes it. If Linden keeps crashing, Plasma's own shell takes
 over in the running session.
+
+New versions do not come by themselves: run the same command again. The package is not signed; each [release](https://github.com/calebtrueman/Linden/releases)
+has a checksum. You can also [build it yourself](docs/FEDORA.md#building-the-package).
 
 [docs/FEDORA.md](docs/FEDORA.md) has the details: the session, the login screen, what Plasma has and Linden does not.
 
