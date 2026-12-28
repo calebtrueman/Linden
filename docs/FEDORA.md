@@ -1,16 +1,17 @@
-# Smooth on Fedora
+# Linden in detail
 
-Smooth runs on Fedora with KDE Plasma 6 on Wayland. It is the same program as on Windows: the bar, the pill, Start and search,
-Alt+Tab, the quick settings, the clipboard list and the settings are the same code. Only what talks to the system is different.
+Linden runs on Fedora with KDE Plasma 6 on Wayland. The bar, the pill, Start and search, Alt+Tab, the quick settings, the clipboard list and the
+settings come from [Smooth](https://github.com/fursonek/smooth), a shell for Windows 11. What talks to the system was written for Fedora.
 It does not work with GNOME, other desktops or an X11 session.
 
-> **State: first version.** It has been tried in a Plasma 6 session without real hardware behind it. See [what is not
-> tested](#not-tested) before you rely on it.
+> **State: early.** It is in use on one laptop, a ThinkPad T480. See [what is not tested](#not-tested) before you rely on it.
 
 ## Installing
 
+[Build the package](#building-the-package) first. Then:
+
 ```
-sudo dnf install ./smooth-shell-0.6.0-1.x86_64.rpm
+sudo dnf install ./target/rpm/x86_64/smooth-shell-*.rpm
 smooth --try        beside the panel of Plasma, no keys taken
 smooth              the real thing
 ```
@@ -22,9 +23,9 @@ ends it, `smooth --restore` brings the panel back whatever happened, and `sudo d
 ## As the whole shell
 
 After installing the package there is a second session on the login screen: choose **Linden** instead of *Plasma*. In it
-`plasmashell` does not run at all, and Smooth does its work:
+`plasmashell` does not run at all, and Linden does its work:
 
-- the **wallpaper**, one for each screen. The first time it is the one you had; change it in *System Settings* as before.
+- the **wallpaper**, one for each screen. The first time it is the one you had; change it on the *Wallpaper* page of the settings.
 - the **desktop**: the files in your desktop folder, on the first screen. Drag them around or into folders, into and out of Dolphin,
   mark several with a frame, rename with F2, delete to the trash. The right button has the rest.
 - **notifications** of all programs, Flatpaks included, with their buttons. Urgent ones stay until you have seen them, and a program
@@ -35,7 +36,7 @@ After installing the package there is a second session on the login screen: choo
 Plasma's *Welcome Center* does not open in this session, neither at the first login nor after an update. Nor do its requests for
 donations and for its addition to the browser.
 
-**On Fedora it is called Linden.** Files, folders, the package and its commands keep the name of the project this is based on, Smooth.
+**Files, folders, the package and its commands** keep the name of the project this is based on: `smooth`.
 
 **Panels float beside the bar** here, so what you clicked stays in reach and a second click closes them. *Settings → Bar* has the way of
 Windows, where they grow out of the bar. The clock opens a calendar of its own; the pill opens the home panel.
@@ -68,32 +69,32 @@ on the desktop you are on. It needs a graphics card with OpenGL.
 **Before the session ends you are asked**, if any program is still open on any desktop. The question names them. That goes for signing out, restarting and
 shutting down, from the menus and the search, and when another program or the power button has Plasma ask. With nothing open it happens at once.
 
-**All programs look like Smooth** in this session. Those of KDE wear its colours, light or dark and with the accent of the moment,
+**All programs look like Linden** in this session. Those of KDE wear its colours, light or dark and with the accent of the moment,
 and every window that leaves its frame to the desktop gets one with round corners and quiet buttons. The colours follow at once
-when you change them in the settings of Smooth. What you had chosen in Plasma is written down before
+when you change them in the settings of Linden. What you had chosen in Plasma is written down before
 (`~/.local/share/smooth/look-before.json`) and is back when the session ends, also when Plasma's shell has to take over. If the
 computer was switched off in the middle, that happens at the next login to *Plasma*. Colours, icons and window frames that you
-change in *System Settings* during a session of Smooth do not last.
+change in *System Settings* during a session of Linden do not last.
 
-**The settings of the system are pages of Smooth**: display and night light, wallpaper, sound, network and Bluetooth, mouse and touchpad,
+**The settings of the system are pages of Linden**: display and night light, wallpaper, sound, network and Bluetooth, mouse and touchpad,
 keyboard, power and sleep, and default apps. KWin and the services of Plasma still keep the values, so they are the same in both
 sessions. A new resolution goes back by itself after 15 seconds unless you confirm it. What is needed less often, such as printers,
 accounts, VPN and pairing a Bluetooth device, still opens the window of Plasma.
 What is not installed is not offered: About this PC needs `kinfocenter`, and printers need the print manager of Plasma.
 
-The Windows key opens the search of Smooth, so **Alt+Space** no longer opens KRunner. Alt+F2 still does: it can run any command.
+The Windows key opens the search of Linden, so **Alt+Space** no longer opens KRunner. Alt+F2 still does: it can run any command.
 
-**The lock screen looks like Smooth**, with your wallpaper, your accent and a pill that grows into the place for the password.
+**The lock screen looks like Linden**, with your wallpaper, your accent and a pill that grows into the place for the password.
 Locking and the check of the password are still those of Plasma, fingerprint reader included. If our screen does not load, that of
 Plasma takes its place. Should you ever be stuck all the same: Ctrl+Alt+F3, log in, and `loginctl unlock-sessions` opens it.
 
 KWin and the other services of Plasma stay what they were. Your panels and widgets are not touched
 either; they are there again when you choose *Plasma* the next time.
 
-If Smooth crashes, systemd starts it again. If that happens several times within a minute, or when you choose *Quit*, Plasma's own
+If Linden crashes, systemd starts it again. If that happens several times within a minute, or when you choose *Quit*, Plasma's own
 shell takes over in the running session. Nothing about the ordinary *Plasma* session is changed by the package.
 
-What the shell of Plasma has and Smooth does not:
+What the shell of Plasma has and Linden does not:
 
 - widgets on the desktop and activities;
 - wallpapers that move or change by themselves, and other ways of fitting a picture than filling the screen;
@@ -113,18 +114,18 @@ sudo smooth-login on        from the next start of the computer
 sudo smooth-login off       the one you had, likewise
 ```
 
-It shows the wallpaper of whoever signed in last, if that was in the session of Smooth. For that, Smooth leaves a copy of the picture on
+It shows the wallpaper of whoever signed in last, if that was in the session of Linden. For that, Linden leaves a copy of the picture on
 your first screen in `/var/lib/smooth-login`, where everybody who uses this computer can read it. The login screen you had stays
 installed. If SDDM cannot start, it takes over by itself, and removing the package brings it back as well. Should the screen ever stay
 empty, Ctrl+Alt+F3 has a login in text, where you can switch it off.
 
 ## Your panel always comes back
 
-Smooth hides the panels at the edges of the screen and borrows the Windows key, Alt+Tab, Win+V and the others from Plasma. What they
-were like is written down before. A second, tiny process waits for the first, and gives everything back when Smooth quits, crashes or
+Linden hides the panels at the edges of the screen and borrows the Windows key, Alt+Tab, Win+V and the others from Plasma. What they
+were like is written down before. A second, tiny process waits for the first, and gives everything back when Linden quits, crashes or
 is killed. If the session itself is cut off, a small program at the next login (`smooth --tidy`) does it.
 
-## What is different from Windows
+## What does what
 
 | | |
 |---|---|
@@ -137,20 +138,19 @@ is killed. If the session itself is cut off, a small program at the next login (
 | File search | Baloo, the index of Plasma |
 | Screenshots | Spectacle |
 | Night light | is on the Display page of the settings |
-| Running as administrator, Windows Security, casting | do not exist, so their buttons are not there |
 | Window previews | are pictures that are refreshed a few times a second while you look at them |
 | Screen readers | are not supported yet |
 
 KWin only lets a program take pictures of windows, send a paste and list windows when its `.desktop` file asks for it. That is why
-Smooth should be started from its package, or after `smooth --install`, and not from a build folder.
+Linden should be started from its package, or after `smooth --install`, and not from a build folder.
 
 ## Not tested
 
-- Wi-Fi, Bluetooth, battery, power plans and laptop brightness, for want of the hardware.
+- Restarting, shutting down and signing out from the menus, on a real computer.
+- The brightness keys, the power button and the fingerprint reader.
+- Joining a new Wi-Fi network and pairing a Bluetooth device.
+- More than one real screen. Two were tried in a test session.
 - Graphics cards other than those of Intel.
-- The *Smooth* session behind a real login screen. It was started, crashed, quit and ended with a real systemd, KWin and Plasma
-  in a container.
-- The icons and the wallpaper of that session on a screen with a scale such as 125 or 150 %.
 - Touch screens, input methods, games in full screen, ARM64.
 
 ## Building the package

@@ -1,5 +1,8 @@
 # Changes
 
+The changes of [Smooth](https://github.com/fursonek/smooth), up to the version Linden is based on. What is new in Linden itself is in the history of
+this repository.
+
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 

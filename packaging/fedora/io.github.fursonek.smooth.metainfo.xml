@@ -11,8 +11,7 @@
     <p>Choose Linden instead of Plasma on the login screen, and it is the whole shell: with the wallpaper, the icons on the desktop and the notifications.</p>
   </description>
   <launchable type="desktop-id">io.github.fursonek.smooth.desktop</launchable>
-  <url type="homepage">https://github.com/fursonek/smooth</url>
-  <url type="bugtracker">https://github.com/fursonek/smooth/issues</url>
+  <url type="homepage">https://github.com/calebtrueman/Linden</url>
   <developer id="io.github.fursonek"><name>Smooth contributors</name></developer>
   <content_rating type="oars-1.1"/>
   <releases><release version="@VERSION@" date="@DATE@"/></releases>

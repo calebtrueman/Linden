@@ -15,22 +15,6 @@ env:
   RUSTFLAGS: -Dwarnings
 
 jobs:
-  check:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: check-${{ hashFiles('Cargo.lock') }}
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked --keep-going
-      - run: cargo test --workspace --locked
-
   fedora:
     runs-on: ubuntu-latest
     container: fedora:latest
@@ -38,23 +22,12 @@ jobs:
       - run: dnf install -y git gcc rustup rpm-build pulseaudio-libs-devel libxkbcommon-devel google-noto-sans-fonts cmake gcc-c++ extra-cmake-modules kdecoration-devel kf6-kcoreaddons-devel qt6-qtbase-devel
       - uses: actions/checkout@v4
       - run: rustup-init -y --profile minimal -c rustfmt,clippy && echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked --keep-going
       - run: cargo test --workspace --locked
       - run: packaging/fedora/build.sh
       - run: dnf install -y target/rpm/x86_64/*.rpm && smooth --version
       - uses: actions/upload-artifact@v4
         with:
-          name: smooth-fedora
+          name: linden-fedora
           path: target/rpm/x86_64/*.rpm
-
-  release:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable
-      - run: cargo build --release --locked -p smooth-shell
-      - run: target\release\smooth.exe --version
-      - uses: actions/upload-artifact@v4
-        with:
-          name: smooth-x64
-          path: target/release/smooth.exe

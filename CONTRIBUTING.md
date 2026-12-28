@@ -1,18 +1,19 @@
-# Changing Smooth
+# Changing Linden
 
-Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold.
-Questions about the code are welcome in `#development` on [Discord](https://discord.gg/ypYdthMUR6); bugs and changes belong here on GitHub.
+Start with the rules in [docs/DESIGN.md](docs/DESIGN.md) and with [how the Fedora side is made](docs/FEDORA.md#how-it-is-made).
+Something that would be good for Smooth on Windows as well belongs in [Smooth](https://github.com/fursonek/smooth) first.
 
 ## Building
 
-[Rust](https://rustup.rs) and the Visual Studio C++ build tools are all that is needed.
+On Fedora with the packages from the [README](README.md#installing):
 
 ```
-cargo build -p smooth-shell --profile fast     builds in seconds, runs like the release
-target\fast\smooth.exe --try                   beside your taskbar, no keys taken
+cargo build -p smooth-shell --profile fast     builds quickly, runs like the release
+target/fast/smooth --try                       beside the panel of Plasma, no keys taken
+packaging/fedora/build.sh                      the package, in target/rpm
 ```
 
-Please use `--try` while working. If you do hide the taskbar and something goes wrong, `smooth --restore` brings it back.
+If something goes wrong, `smooth --restore` brings the panel back.
 
 ## Before you send a change
 
@@ -26,8 +27,7 @@ cargo test --workspace
 - A change to a view comes with a picture: `smooth --render home out.png`, dark and light, and once with `de` or `ru`, whose texts are
   longer. It also says which texts did not fit.
 - Nothing may run while nothing happens. After a change to timers or animations, look at the processor time of an idle copy.
-- Anything near the taskbar must survive `taskkill /F` at any moment.
-- `unsafe` stays in `platform`, `compose` and the few window files of `shell`, close to the call that needs it.
+- Anything near the panel must survive `kill -9` at any moment.
 - Texts of the interface go through `tr("…")`. English is the key; the other languages are files in `crates/core/src/lang/`, one line each.
   A sentence with a value in it is one text with `{}`, never pieces put together, because the order of words differs.
 - New dependencies need a reason. There are few on purpose.
@@ -35,10 +35,10 @@ cargo test --workspace
 ## Languages
 
 A better translation is a change to one line in one file, and very welcome. Another language is a copy of `lang/pl.txt` and its name in
-`languages!` in `i18n.rs`; the list in the settings, the detection of the language of Windows and `--render` pick it up, and a test checks that the file has
+`languages!` in `i18n.rs`; the list in the settings, the detection of the language of the system and `--render` pick it up, and a test checks that the file has
 everything the others have. At the top of a file:
 
-- `@tags`: what Windows calls the language, such as `zh-TW|zh-HK`. Only needed when it is not the name of the file.
+- `@tags`: what the system calls the language, such as `zh-TW|zh-HK`. Only needed when it is not the name of the file.
 - `@plural`: how many forms a number has: `one`, `one-other`, `french`, `czech`, `polish` or `east-slavic`. The texts with `one|many` as the key need as many forms.
   The number goes in front, or where a form has `{}`.
 - `@long_date`, `@month_year`, `@months` (as in a date), `@months_nominative` (on their own), `@days`, `@days_short`, `@units`.
@@ -48,20 +48,9 @@ everything the others have. At the top of a file:
 Look at the result with `smooth --render settings-general out.png de`, and at narrow places such as `quick`, `home`, `settings-bar` and `settings-ai`.
 The command names the texts that were cut.
 
-## Making a release
-
-1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
-   Use headings, lists and plain sentences; the program shows nothing else.
-2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.
-3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
-
-[The workflow](.github/workflows/release.yml) compares the three, tests, builds, publishes and tells the Discord server. Every copy of Smooth offers the new version within six hours,
-so try the build before the tag. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
-
 ## Reporting a problem
 
-Say which build of Windows you have (`winver`), how many screens and at what scaling, and whether it also happens with `--try`. If Smooth ended by itself,
-add `%LOCALAPPDATA%\Smooth\crash.txt`.
+Say which version of Fedora and Plasma you have, how many screens and at what scaling, and whether it also happens with `smooth --try`.
 
 ## Licence
 

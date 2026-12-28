@@ -1,5 +1,8 @@
 # How Smooth works
 
+> This comes from [Smooth](https://github.com/fursonek/smooth), which Linden is based on, and describes it on Windows. The rules and the division into crates hold
+> for Linden too. How the Fedora side is made is in [FEDORA.md](FEDORA.md#how-it-is-made).
+
 This is the map: what the parts are, which rules hold them together, and the reasons that cannot be read from the code.
 
 ## Rules

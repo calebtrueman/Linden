@@ -4,7 +4,7 @@ Version:        %{smooth_version}
 Release:        1%{?dist}
 Summary:        A shell for KDE Plasma: bar, launcher, quick settings and desktop
 License:        GPL-3.0-only
-URL:            https://github.com/fursonek/smooth
+URL:            https://github.com/calebtrueman/Linden
 
 Requires:       kwin >= 6
 Requires:       plasma-workspace >= 6
