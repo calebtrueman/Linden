@@ -327,7 +327,9 @@ pub fn body(ui: &mut Ui) {
                 if i.pinned {
                     ui.p.icon(g::PIN, r.cut_right(20.0), 12.0, c.accent);
                 }
-                ui.right(&ago(st, i.at), r.cut_right(58.0), 11.5, 400, c.faint);
+                let when = ago(st, i.at);
+                let w = (ui.p.measure(&when, 11.5, 400).ceil() + 2.0).max(58.0);
+                ui.right(&when, r.cut_right(w), 11.5, 400, c.faint);
                 r.cut_right(8.0);
                 if sub.is_empty() {
                     ui.text(&title, r, 13.0, 400, c.text);
@@ -370,8 +372,10 @@ pub fn body(ui: &mut Ui) {
                 ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
                 r.cut_left(10.0);
                 ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
-                ui.right(&ago(st, n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
-                ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
+                let when = ago(st, n.at);
+                let w = (ui.p.measure(&when, 11.5, 400).ceil() + 2.0).max(56.0);
+                ui.right(&when, rect(r.right() - w - 4.0, r.y + 8.0, w, 16.0), 11.5, 400, c.faint);
+                ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - w - 8.0, 20.0), 13.0, 600, c.text);
                 let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
                 ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
                 if !n.actions.is_empty() {

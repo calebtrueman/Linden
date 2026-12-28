@@ -307,9 +307,20 @@ impl<'a, 'p> Ui<'a, 'p> {
         s.glow = None;
         s.value = v;
     }
+    /// The least a segment with this label takes.
+    pub fn segment(&self, label: &str) -> f32 {
+        self.p.measure(label, 12.5, 600).ceil() + 9.0
+    }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
         self.p.fill(r, 12.0, self.c.well);
-        let cells = r.inset(3.0, 3.0).columns(items.len(), 3.0);
+        let mut row = r.inset(3.0, 3.0);
+        let mut cells = row.columns(items.len(), 3.0);
+        // All are equally wide, unless that cuts a word: then each gets what it needs, and they share what is left.
+        let need: Vec<f32> = items.iter().map(|i| self.segment(&i.0)).collect();
+        let spare = row.w - 3.0 * (items.len().max(1) - 1) as f32 - need.iter().sum::<f32>();
+        if spare >= 0.0 && need.iter().zip(&cells).any(|(n, c)| *n > c.w) {
+            cells = need.iter().map(|n| (row.cut_left(n + spare / need.len() as f32), row.cut_left(3.0)).0).collect();
+        }
         for ((label, on, act), cell) in items.iter().zip(cells) {
             if *on {
                 self.p.fill(cell, 9.5, self.c.raised);

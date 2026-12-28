@@ -166,7 +166,10 @@ impl List<'_, '_, '_> {
         let row = self.a.w - 2.0 * ROW_PAD;
         // All the room that a short title leaves, before a word is cut.
         let most = if cfg!(windows) { row * 0.62 } else { (row - self.ui.p.measure(title, 13.5, 400) - 18.0).max(row * 0.62) };
-        let w = (w * items.len() as f32).min(most);
+        let even = w * items.len() as f32;
+        // One long word among short ones must not take the room of the title.
+        let own = items.iter().map(|i| self.ui.segment(&i.0) + 7.0).sum::<f32>() + 6.0;
+        let w = if even <= most { even } else { own.min(most) };
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
         let from = self.ui.out.spots.len();
